@@ -17,30 +17,40 @@ CHANNEL_LINK = "https://t.me/yordammarkaz"
 HISTORY_FILE = "history.json"
 IMAGE_PATH = "infographic.png"
 
+# Faqat sayohat, turizm, elchixona va viza yo'nalishidagi kanallar
 CHANNELS = [
     "grandviza", "americauz_vc", "visalab_uz", "visacentuz", "visa4you_uz",
     "visatouruz", "VisaInfoUz", "mirmuhammad_ergashev", "getvisauzb",
-    "yevropa_orzusi", "karmada_recruiting", "canadali", "bestglobalize",
-    "international_migration_line", "migrantlar24", "germaniyada_uzbeklar",
-    "agency_namangan", "sammigration", "migratsiya_xorazm",
-    "migration_sirdaryo", "navoiy_migratsiya", "toshkentmigratsiya",
-    "ANGLIYAISHVIZASI", "GERMANIYAISHVIZASI", "CANADAISHVIZASI",
+    "yevropa_orzusi", "canadali", "bestglobalize",
+    "international_migration_line", "germaniyada_uzbeklar",
     "talimvizasi", "humogroupofficial", "humovizamarkazi", "USAUzbekistan",
-    "ukinuzbekistan", "uzbekmfa", "migratsiyaagentligi", "uzmigration",
-    "uzbektourismofficial", "green_card_yangiliklari", "engarzonbiletchi",
-    "umrabilet", "SamarkandTourism_Official", "saftravel", "migrantuz",
-    "migrant_mobile", "koreystili_markaz", "bahromismailov", "shustrusa",
-    "work_migration", "koreyavizastudent", "ganiev_tarjimon",
-    "globuz_vizachi", "jobbridgexba", "tlscontact_tashkent",
-    "garant_immigration", "ravzagamarhamat", "teachernobleman",
-    "mingazov_lawyer", "easy_visa_consulting", "globalconsult_uzb",
-    "yevropada_ish_visa", "migratsiyasurxondaryo", "epskorea2",
-    "mehnat_markaz_uzb", "buran_consult", "koreya24soat", "epsuzbekistan"
+    "ukinuzbekistan", "uzbekmfa", "uzbektourismofficial",
+    "green_card_yangiliklari", "engarzonbiletchi", "umrabilet",
+    "SamarkandTourism_Official", "saftravel", "bahromismailov",
+    "shustrusa", "koreyavizastudent", "ganiev_tarjimon",
+    "globuz_vizachi", "tlscontact_tashkent", "garant_immigration",
+    "ravzagamarhamat", "teachernobleman", "mingazov_lawyer",
+    "easy_visa_consulting", "globalconsult_uzb", "buran_consult"
+]
+
+# Ish vakansiyalari va XBA e'lonlarini avtomatik bloklovchi so'zlar
+BLOCKED_KEYWORDS = [
+    "vakansiya", "ish o'rin", "ish o‘rin", "ishchi kerak", "xodim kerak",
+    "oylik maosh", "maosh:", "soatiga $", "soatiga €", "xususiy bandlik",
+    "xba", "mavsumiy ish", "eps-topik", "eps topik", "ishga taklif",
+    "zavodga", "fabrikaga", "qurilishga", "issiqxonaga", "fermaga",
+    "qadoqlash", "haydovchi kerak", "oshpaz kerak", "ishchi vizasi",
+    "ish vizasi", "ishga joylash"
 ]
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
 }
+
+
+def is_job_advertisement(text: str) -> bool:
+    lowered = text.lower()
+    return any(kw in lowered for kw in BLOCKED_KEYWORDS)
 
 
 def fetch_channel_posts(username: str, hours_limit: int = 36) -> list[str]:
@@ -52,7 +62,7 @@ def fetch_channel_posts(username: str, hours_limit: int = 36) -> list[str]:
         if resp.status_code != 200:
             return []
         soup = BeautifulSoup(resp.text, "html.parser")
-        wraps = soup.select(".tgme_widget_message_wrap")[-4:]
+        wraps = soup.select(".tgme_widget_message_wrap")[-5:]
         for w in wraps:
             time_tag = w.select_one("time[datetime]")
             if time_tag and time_tag.has_attr("datetime"):
@@ -68,8 +78,8 @@ def fetch_channel_posts(username: str, hours_limit: int = 36) -> list[str]:
             for br in text_div.find_all("br"):
                 br.replace_with("\n")
             text = re.sub(r"\n{3,}", "\n\n", text_div.get_text()).strip()
-            if len(text) >= 70:
-                posts.append(f"[@{username}]: {text[:340]}")
+            if len(text) >= 70 and not is_job_advertisement(text):
+                posts.append(f"[@{username}]: {text[:360]}")
     except Exception:
         return []
     return posts
@@ -131,7 +141,6 @@ def get_available_flash_models() -> list[str]:
                     and not any(x in name.lower() for x in ["image", "tts", "audio", "embedding"])
                 ):
                     dynamic.append(name)
-            # Tezkor lite va barqaror modellarni birinchi o'ringa qo'yamiz
             dynamic.sort(key=lambda n: ("preview" in n.lower(), "lite" not in n.lower()))
             seen = set()
             ordered = []
@@ -150,25 +159,32 @@ def generate_post_with_gemini(news_items: list[str], history: list[str]) -> dict
     news_blob = "\n---\n".join(news_items)
 
     prompt = f"""
-Sen @yordammarkaz Telegram kanalining bosh muharririsan. Kanal yo'nalishi: sayohat, turizm, aviareyslar, vizalar va xorijga chiqish bo'yicha foydali yangiliklar.
+Sen @yordammarkaz Telegram kanalining bosh muharririsan. Kanal muallifi — xususiy bandlik agentligi (XBA) EMAS, balki SAYOHAT (turistik) va BIZNES vizalari bilan shug'ullanuvchi professional viza mutaxassisi.
 
 VAZIFA:
-Quyidagi manbalardan olingan xabarlarni tahlil qilib, o'zbekistonlik sayohatchilar uchun ENG FOYDALI, DOLZARB va ISHONCHLI 1 ta mavzuni tanla.
+Quyidagi manbalardan olingan xabarlarni tahlil qilib, o'zbekistonlik sayohatchilar va tadbirkorlar uchun ENG FOYDALI, DOLZARB va ISHONCHLI 1 ta mavzuni tanla.
 
-QAT'IY QOIDALAR:
-1. Oddiy firma reklamalarini ("joylar soni cheklangan", "arzon narxda viza olib beramiz", shaxsiy telefon raqamlar) CHIQARIB TASHLA. Rasmiy elchixona, TIV, migratsiya, aviakompaniya, viza tartibi o'zgarishi yoki sayohatchilar uchun muhim amaliy maslahatlarni tanla.
-2. Quyidagi avval yoritilgan mavzularni TAKRORLAMA:
+USTUVOR MAVZULAR (faqat shulardan tanla):
+- Turistik (sayohat) va biznes vizalar (AQSH B1/B2, Shengen, Buyuk Britaniya, Kanada, Yaponiya, Koreya, BAA, Xitoy va boshqalar).
+- Elchixonalar va viza markazlari (TLScontact, VFS Global) yangiliklari, suhbat sanalari, hujjat topshirish va viza olish bo'yicha amaliy tavsiyalar.
+- O'zbekiston fuqarolari uchun vizasiz rejim yangiliklari, E-Visa va chegara/bojxona qoidalari.
+- Xalqaro aviareyslar, aviakompaniya talablari va sayohat bo'yicha foydali ma'lumotlar.
+
+QAT'IY TAQIQLAR:
+1. HECH QACHON ish vakansiyalari, xorijda ishlash, mavsumiy ishlar, zavod/qurilish ishlari, oylik maosh ko'rsatilgan e'lonlar, XBA takliflari yoki ishchi vizalari haqida post YARATMA!
+2. Boshqa viza firmalari yoki turagentliklarning to'g'ridan-to'g'ri reklamasini ("joylar soni cheklangan", "arzon narxda olib beramiz", shaxsiy telefon raqamlar) CHIQARIB TASHLA. Faqat umumiy va foydali yangilik/maslahat shaklida yoz.
+3. Quyidagi avval yoritilgan mavzularni TAKRORLAMA:
 {history_text}
-3. Post matni (telegram_post) sof o'zbek tilida (lotin alifbosida), tushunarli, xatosiz va professional bo'lsin.
-4. telegram_post matnida faqat Telegram HTML teglaridan (<b>, <i>) foydalan. Hech qanday <br>, <p>, ** yoki # belgilarini ishlatma.
-5. telegram_post uzunligi 550 dan 800 belgigacha bo'lsin (chunki oxiriga kanal havolasi qo'shiladi va umumiy uzunlik 1000 belgidan oshmasligi shart).
-6. Matn oxiriga kanal havolasini o'zing yozma, uni dastur avtomatik qo'shadi.
+4. Post matni (telegram_post) sof o'zbek tilida (lotin alifbosida), tushunarli, xatosiz va ekspert uslubida bo'lsin.
+5. telegram_post matnida faqat Telegram HTML teglaridan (<b>, <i>) foydalan. Hech qanday <br>, <p>, ** yoki # belgilarini ishlatma.
+6. telegram_post uzunligi 550 dan 800 belgigacha bo'lsin (chunki oxiriga kanal havolasi qo'shiladi).
+7. Matn oxiriga kanal havolasini o'zing yozma, uni dastur avtomatik qo'shadi.
 
 Javobni FAQAT quyidagi JSON formatida qaytar:
 {{
   "topic_summary": "Qisqa mavzu nomi (takrorlanishni tekshirish uchun)",
-  "badge": "Qisqa kategoriya (masalan: VIZA YANGILIGI yoki SAYOHAT)",
-  "country_tag": "Davlat yoki yo'nalish (masalan: YEVROPA • SHENGEN)",
+  "badge": "Qisqa kategoriya (masalan: VIZA YANGILIGI yoki SAYOHAT QOIDALARI yoki BIZNES VIZA)",
+  "country_tag": "Davlat yoki yo'nalish (masalan: AQSH • B1/B2 VIZA yoki YEVROPA • SHENGEN)",
   "headline": "Infografika uchun qisqa va ta'sirli sarlavha (ko'pi bilan 7 ta so'z)",
   "key_points": [
     "1-asosiy fakt (ko'pi bilan 9 ta so'z)",
@@ -281,7 +297,7 @@ def create_infographic(data: dict, output_path: str) -> None:
     d_bbox = draw.textbbox((0, 0), date_str, font=f_date)
     draw.text((W - margin - (d_bbox[2] - d_bbox[0]), 80), date_str, font=f_date, fill=(203, 213, 225))
 
-    country_tag = data.get("country_tag", "SAYOHAT • TURIZM").upper()[:34]
+    country_tag = data.get("country_tag", "SAYOHAT • BIZNES VIZA").upper()[:34]
     draw.text((margin, 155), country_tag, font=f_tag, fill=pal["accent"])
 
     headline = data.get("headline", "Sayohatchilar uchun muhim yangilik")
@@ -327,7 +343,7 @@ def create_infographic(data: dict, output_path: str) -> None:
     draw.line([(margin, 965), (W - margin, 965)], fill=(255, 255, 255, 45), width=2)
     draw.text((margin, 992), "@yordammarkaz", font=f_brand, fill=(255, 255, 255))
 
-    sub_txt = "Sayohat va viza yangiliklari"
+    sub_txt = "Sayohat va biznes vizalar"
     sb = draw.textbbox((0, 0), sub_txt, font=f_sub)
     draw.text((W - margin - (sb[2] - sb[0]), 997), sub_txt, font=f_sub, fill=(148, 163, 184))
 
