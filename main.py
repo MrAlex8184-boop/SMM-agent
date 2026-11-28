@@ -41,15 +41,18 @@ TOUR_CHANNELS = [
     "uzbektourismofficial", "SamarkandTourism_Official", "uzairways"
 ]
 
-BLOCKED_KEYWORDS = [
-    "vakansiya", "ish o'rin", "ish o‘rin", "ishchi kerak", "xodim kerak",
-    "oylik maosh", "maosh:", "soatiga $", "soatiga €", "xususiy bandlik",
-    "xba", "mavsumiy ish", "eps-topik", "eps topik", "ishga taklif",
-    "zavodga", "fabrikaga", "qurilishga", "issiqxonaga", "fermaga",
-    "qadoqlash", "haydovchi kerak", "oshpaz kerak", "ishchi vizasi",
-    "ish vizasi", "ishga joylash", "umra", "haj ", "xaj ", "hajga",
-    "xajga", "umraga", "ziyorat tur", "makka", "madina", "ehrom"
-]
+# Butun so'z bo'yicha tekshiriladigan taqiqlangan atamalar ("hajmi" kabi so'zlarga tegmaydi)
+BLOCKED_REGEX = re.compile(
+    r"\b("
+    r"vakansiya\w*|ish\s+o['‘]rin\w*|ishchi\s+kerak|xodim\s+kerak|"
+    r"oylik\s+maosh\w*|xususiy\s+bandlik\w*|xba|mavsumiy\s+ish\w*|"
+    r"eps[\s-]?topik|ishga\s+taklif|zavodga|fabrikaga|qurilishga|"
+    r"issiqxonaga|fermaga|qadoqlash\w*|haydovchi\s+kerak|oshpaz\s+kerak|"
+    r"ishchi\s+viza\w*|ish\s+viza\w*|ishga\s+joylash\w*|"
+    r"umra\w*|haj|xaj|hajga|xajga|ziyorat\s+tur\w*|makka\w*|madina\w*|ehrom\w*"
+    r")\b",
+    flags=re.IGNORECASE,
+)
 
 TEASER_ONLY_PHRASES = [
     "faylni yuklab oling", "pdf faylda", "pastdagi faylda",
@@ -73,8 +76,7 @@ def determine_mode() -> str:
 
 
 def contains_blocked_topic(text: str) -> bool:
-    lowered = f" {text.lower()} "
-    return any(kw in lowered for kw in BLOCKED_KEYWORDS)
+    return bool(BLOCKED_REGEX.search(text or ""))
 
 
 def is_valid_source_post(text: str, mode: str) -> bool:
@@ -232,7 +234,7 @@ Topilgan eng dolzarb 1-2 ta yangilikni aniq hujjat nomlari, to'lov miqdorlari va
     return ""
 
 
-def build_editorial_prompt(mode: str, tg_news: list[str], google_research: str, history: list[str]) -> str:
+def build_editorial_prompt(mode: str, tg_news: list[str], google_research: str, history: list[str], extra_warning: str = "") -> str:
     history_text = "\n".join(f"- {h}" for h in history) if history else "Hali post chiqarilmagan."
     tg_blob = "\n---\n".join(tg_news) if tg_news else "Telegram manbalardan qo'shimcha xabar olinmadi."
     google_blob = google_research if google_research else "Google qidiruv natijasi bo'sh."
@@ -241,12 +243,13 @@ def build_editorial_prompt(mode: str, tg_news: list[str], google_research: str, 
         return f"""
 Sen @yordammarkaz Telegram kanalining bosh muharririsan. Kanal faqat turizm, biznes vizalar va dam olish sayohatlari bilan shug'ullanadi.
 Hozir ERTALABKI "GORYACHIY TURLAR" posti tayyorlanmoqda.
+{extra_warning}
 
 VAZIFA:
 Quyidagi manbalardan BUGUNGI ENG QAYNOQ VA ARZON 4 yoki 5 TA DAM OLISH TURINI tanla (masalan: Misr, Dubay, Turkiya, Tailand, Vyetnam, Maldiv, Boku, Gruziya).
 
 QAT'IY QOIDALAR:
-1. UMRA, HAJ, ZIYORAT paketlari hamda ISH VAKANSIYALARI QAT'IYAN TAQIQLANGAN! Ularni umuman kiritma.
+1. Umra, Haj, ziyorat paketlari hamda ish vakansiyalari haqida umuman yozma (hatto inkor shaklida ham eslatma!).
 2. Post BITTA xabar sifatida rasm ostiga sig'ishi shart! Shuning uchun "post_text" uzunligi 700 dan 910 belgigacha bo'lsin (920 belgidan oshmasin!).
 3. Kirish so'zlarini cho'zma — darhol 4 yoki 5 ta tur ro'yxatini ixcham, lekin to'liq yoz. Har bir turda:
    - Davlat bayrog'i emojisi va yo'nalish
@@ -283,12 +286,13 @@ TELEGRAM SAYOHAT KANALLARI XABARLARI:
         return f"""
 Sen @yordammarkaz Telegram kanalining bosh muharririsan. Kanal faqat TURISTIK va BIZNES vizalar hamda xalqaro sayohat qoidalari bo'yicha ekspert ma'lumot beradi.
 Hozir TUSHLIK VAQTIDAGI VIZA YANGILIGI / QO'LLANMASI tayyorlanmoqda.
+{extra_warning}
 
 VAZIFA:
 Quyidagi manbalardan o'zbekistonlik sayohatchilar uchun ENG DOLZARB 1 TA VIZA MAVZUSINI tanla (masalan: Shengen, AQSH B1/B2, Green Card, Yaponiya, Braziliya, Turkiya, Buyuk Britaniya, Janubiy Koreya yoki vizasiz rejim).
 
 QAT'IY QOIDALAR:
-1. ISH VAKANSIYALARI, XBA, ISHCHI VIZALARI hamda UMRA/HAJ mavzulari QAT'IYAN TAQIQLANGAN!
+1. Ish vakansiyalari, ishchi vizalari, Umra yoki Haj mavzulari haqida umuman yozma (hatto inkor shaklida ham bu so'zlarni ishlatma!).
 2. CHALA GAP YOZMA! Masalan, "hujjat yig'ish kerak" deb umumiy gap yozmasdan, o'sha viza uchun kerakli HUJJATLARNING ANIQ NOMLARI, to'lov miqdori, qayerga topshirilishi va muhim shartlarini aniq sanab o't.
 3. Post BITTA xabar sifatida rasm ostiga sig'ishi kerak! Shuning uchun "post_text" uzunligi 750 dan 920 belgigacha bo'lsin (930 belgidan oshmasin!). Ortiqcha kirish gaplarsiz, darhol aniq faktlar va ro'yxat bilan yoz.
 4. Tanlangan davlat uchun "country_code" (masalan: USA, EU, UK, JAPAN, BRAZIL, TURKEY, KOREA, CANADA, UAE, CHINA, EGYPT yoki GLOBE) va "landmark_query" (o'sha davlatning mashhur ramziy obidasi ingliz tilida) maydonlarini aniq to'ldir.
@@ -683,107 +687,4 @@ def create_visa_poster(data: dict, output_path: str) -> None:
     bb = draw.textbbox((0, 0), badge_txt, font=f_badge)
     bw = (bb[2] - bb[0]) + 40
     draw.rounded_rectangle([margin, 365, margin + bw, 413], radius=24, fill=(14, 165, 233))
-    draw.text((margin + 20, 376), badge_txt, font=f_badge, fill=(255, 255, 255))
-
-    cards = data.get("cards", [])[:3]
-    gap = 22
-    card_w = (W - 2 * margin - 2 * gap) // 3
-    card_top = 515
-    card_bottom = 945
-
-    for idx, card in enumerate(cards):
-        cx = margin + idx * (card_w + gap)
-        draw.rounded_rectangle([cx + 3, card_top + 5, cx + card_w + 3, card_bottom + 5], radius=24, fill=(203, 213, 225, 160))
-        draw.rounded_rectangle([cx, card_top, cx + card_w, card_bottom], radius=24, fill=(255, 255, 255, 255))
-
-        draw.rounded_rectangle([cx + 24, card_top + 26, cx + 76, card_top + 78], radius=16, fill=(15, 23, 42))
-        num_s = f"0{idx + 1}"
-        nb = draw.textbbox((0, 0), num_s, font=f_card_num)
-        draw.text((cx + 50 - (nb[2] - nb[0]) // 2, card_top + 37), num_s, font=f_card_num, fill=(56, 189, 248))
-
-        c_title = card.get("title", "Muhim talab")
-        ty = card_top + 102
-        for tl in textwrap.wrap(c_title, width=16)[:2]:
-            draw.text((cx + 24, ty), tl, font=f_card_title, fill=(15, 23, 42))
-            ty += 36
-
-        draw.line([(cx + 24, ty + 10), (cx + 84, ty + 10)], fill=(14, 165, 233), width=4)
-
-        c_detail = card.get("detail", "")
-        dy = ty + 28
-        for dl in textwrap.wrap(c_detail, width=20)[:4]:
-            draw.text((cx + 24, dy), dl, font=f_card_desc, fill=(71, 85, 105))
-            dy += 32
-
-    tashkent_date = datetime.now(timezone(timedelta(hours=5))).strftime("%d.%m.%Y")
-    draw.text((margin, 995), "@yordammarkaz", font=f_brand, fill=(15, 23, 42))
-    sub_r = f"Turizm va biznes viza markazi  •  {tashkent_date}"
-    sb = draw.textbbox((0, 0), sub_r, font=f_sub)
-    draw.text((W - margin - (sb[2] - sb[0]), 1000), sub_r, font=f_sub, fill=(100, 116, 139))
-
-    canvas.convert("RGB").save(output_path, "PNG", optimize=True)
-
-
-def sanitize_telegram_html(text: str) -> str:
-    text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
-    text = re.sub(r"<br\s*/?>", "\n", text, flags=re.IGNORECASE)
-    text = re.sub(r"</?p>", "\n", text, flags=re.IGNORECASE)
-    text = re.sub(r"<(?!/?(b|i|u|s|a|code|pre)\b)[^>]+>", "", text)
-    text = re.sub(r"\n{3,}", "\n\n", text).strip()
-    return text
-
-
-def send_single_post(image_path: str, post_text: str) -> None:
-    clean_text = sanitize_telegram_html(post_text)
-    if contains_blocked_topic(clean_text):
-        raise RuntimeError("Xavfsizlik filtri: matnda taqiqlangan (Umra/Haj yoki ish vakansiyasi) so'z aniqlandi.")
-
-    footer = f'\n\n👉 <a href="{CHANNEL_LINK}">@yordammarkaz</a>'
-    max_cap_len = 995 - len(footer)
-
-    if len(clean_text) > max_cap_len:
-        clean_text = clean_text[:max_cap_len].rsplit(" ", 1)[0] + "..."
-
-    photo_url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendPhoto"
-    with open(image_path, "rb") as photo:
-        resp = requests.post(
-            photo_url,
-            data={"chat_id": TARGET_CHANNEL, "caption": clean_text + footer, "parse_mode": "HTML"},
-            files={"photo": photo},
-            timeout=30,
-        )
-    if not resp.ok:
-        raise RuntimeError(f"Telegram sendPhoto xatosi: {resp.status_code} - {resp.text}")
-
-
-def main():
-    mode = determine_mode()
-    print("Ishga tushgan rejim:", mode)
-
-    tg_news = gather_telegram_news(mode)
-    google_research = search_google_via_gemini(mode)
-
-    if not tg_news and not google_research:
-        raise RuntimeError("Manbalardan ma'lumot olinmadi.")
-
-    history = load_history()
-    prompt = build_editorial_prompt(mode, tg_news, google_research, history)
-
-    try:
-        ai_result = call_gemini(prompt)
-    except Exception as gemini_err:
-        print("Gemini xatolik berdi, Groq zaxiraga o'tilmoqda:", gemini_err)
-        ai_result = call_groq_fallback(prompt)
-
-    if mode == "tours":
-        create_tours_poster(ai_result, IMAGE_PATH)
-    else:
-        create_visa_poster(ai_result, IMAGE_PATH)
-
-    send_single_post(IMAGE_PATH, ai_result["post_text"])
-    save_history(history, ai_result.get("topic_summary", "post"))
-    print("Bitta yagona post muvaffaqiyatli e'lon qilindi:", ai_result.get("topic_summary"))
-
-
-if __name__ == "__main__":
-    main()
+    draw.text((margin + 20, 376), badge_txt, font=f_badge, fill=(255, 255, 2
