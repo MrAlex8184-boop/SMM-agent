@@ -1,7 +1,6 @@
 import os
 import re
 import json
-import html
 import textwrap
 from datetime import datetime, timezone, timedelta
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -109,9 +108,43 @@ def save_history(history: list[str], new_topic: str) -> None:
         json.dump(updated, f, ensure_ascii=False, indent=2)
 
 
-def generate_post_with_gemini(news_items: list[str], history: list[str]) -> dict:
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_API_KEY}"
+def get_available_flash_models() -> list[str]:
+    fallback = [
+        "models/gemini-flash-latest",
+        "models/gemini-3-flash-preview",
+        "models/gemini-2.5-flash",
+        "models/gemini-2.0-flash",
+    ]
+    try:
+        resp = requests.get(
+            f"https://generativelanguage.googleapis.com/v1beta/models?key={GEMINI_API_KEY}",
+            timeout=15,
+        )
+        if resp.ok:
+            dynamic = []
+            for m in resp.json().get("models", []):
+                name = m.get("name", "")
+                methods = m.get("supportedGenerationMethods", [])
+                if (
+                    "generateContent" in methods
+                    and "flash" in name.lower()
+                    and not any(x in name.lower() for x in ["image", "tts", "audio", "embedding"])
+                ):
+                    dynamic.append(name)
+            dynamic.sort(key=lambda n: ("lite" in n.lower(), "preview" in n.lower()))
+            seen = set()
+            ordered = []
+            for m in dynamic + fallback:
+                if m not in seen:
+                    seen.add(m)
+                    ordered.append(m)
+            return ordered
+    except Exception:
+        pass
+    return fallback
 
+
+def generate_post_with_gemini(news_items: list[str], history: list[str]) -> dict:
     history_text = "\n".join(f"- {h}" for h in history) if history else "Hali post chiqarilmagan."
     news_blob = "\n---\n".join(news_items)
 
@@ -157,10 +190,20 @@ MANBA XABARLAR:
         }
     }
 
-    resp = requests.post(url, json=payload, timeout=45)
-    resp.raise_for_status()
-    raw_text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
-    return json.loads(raw_text)
+    last_error = None
+    for model_name in get_available_flash_models():
+        url = f"https://generativelanguage.googleapis.com/v1beta/{model_name}:generateContent?key={GEMINI_API_KEY}"
+        resp = requests.post(url, json=payload, timeout=45)
+        if resp.status_code in (404, 429):
+            last_error = f"{model_name}: {resp.status_code} - {resp.text}"
+            continue
+        resp.raise_for_status()
+        print("Tanlangan AI model:", model_name)
+        raw_text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
+        raw_text = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text.strip())
+        return json.loads(raw_text)
+
+    raise RuntimeError(f"Mos Gemini modeli topilmadi. Oxirgi xato: {last_error}")
 
 
 def load_font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
@@ -194,7 +237,6 @@ def create_infographic(data: dict, output_path: str) -> None:
     img = Image.new("RGBA", (W, H), pal["bg1"])
     draw = ImageDraw.Draw(img)
 
-    # Silliq vertikal gradient fon
     for y in range(H):
         ratio = y / H
         r = int(pal["bg1"][0] + (pal["bg2"][0] - pal["bg1"][0]) * ratio)
@@ -202,7 +244,6 @@ def create_infographic(data: dict, output_path: str) -> None:
         b = int(pal["bg1"][2] + (pal["bg2"][2] - pal["bg1"][2]) * ratio)
         draw.line([(0, y), (W, y)], fill=(r, g, b, 255))
 
-    # Dekorativ shaffof doiralar
     overlay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     ov_draw = ImageDraw.Draw(overlay)
     ov_draw.ellipse((740, -140, 1220, 340), fill=(*pal["accent"], 28))
@@ -210,7 +251,6 @@ def create_infographic(data: dict, output_path: str) -> None:
     img = Image.alpha_composite(img, overlay)
     draw = ImageDraw.Draw(img)
 
-    # Shriftlar
     f_badge = load_font(24, bold=True)
     f_date = load_font(24, bold=False)
     f_tag = load_font(26, bold=True)
@@ -224,7 +264,6 @@ def create_infographic(data: dict, output_path: str) -> None:
     tashkent_now = datetime.now(timezone(timedelta(hours=5)))
     date_str = tashkent_now.strftime("%d.%m.%Y")
 
-    # Yuqori badge va sana
     badge_text = data.get("badge", "VIZA YANGILIGI").upper()[:26]
     bbox = draw.textbbox((0, 0), badge_text, font=f_badge)
     bw = (bbox[2] - bbox[0]) + 44
@@ -235,11 +274,9 @@ def create_infographic(data: dict, output_path: str) -> None:
     d_bbox = draw.textbbox((0, 0), date_str, font=f_date)
     draw.text((W - margin - (d_bbox[2] - d_bbox[0]), 80), date_str, font=f_date, fill=(203, 213, 225))
 
-    # Yo'nalish tegi
     country_tag = data.get("country_tag", "SAYOHAT • TURIZM").upper()[:34]
     draw.text((margin, 155), country_tag, font=f_tag, fill=pal["accent"])
 
-    # Asosiy sarlavha
     headline = data.get("headline", "Sayohatchilar uchun muhim yangilik")
     wrapped_title = textwrap.wrap(headline, width=26)[:3]
     y_cursor = 205
@@ -247,11 +284,9 @@ def create_infographic(data: dict, output_path: str) -> None:
         draw.text((margin, y_cursor), line, font=f_title, fill=(255, 255, 255))
         y_cursor += 68
 
-    # Sarlavha ostidagi aksent chiziq
     y_cursor += 14
     draw.rounded_rectangle([margin, y_cursor, margin + 120, y_cursor + 8], radius=4, fill=pal["accent"])
 
-    # Markaziy ma'lumot kartasi
     card_top = max(y_cursor + 45, 455)
     card_bottom = 925
     draw.rounded_rectangle(
@@ -265,7 +300,6 @@ def create_infographic(data: dict, output_path: str) -> None:
     points = data.get("key_points", [])[:3]
     py = card_top + 46
     for idx, pt in enumerate(points, start=1):
-        # Raqamli doira
         draw.ellipse([margin + 36, py + 4, margin + 84, py + 52], fill=pal["accent"])
         num_str = str(idx)
         nb = draw.textbbox((0, 0), num_str, font=f_num)
@@ -276,7 +310,6 @@ def create_infographic(data: dict, output_path: str) -> None:
             fill=pal["badge_text"],
         )
 
-        # Punkt matni
         pt_lines = textwrap.wrap(pt, width=34)[:2]
         line_y = py + 4
         for pl in pt_lines:
@@ -284,7 +317,6 @@ def create_infographic(data: dict, output_path: str) -> None:
             line_y += 42
         py += 135
 
-    # Pastki brending qismi
     draw.line([(margin, 965), (W - margin, 965)], fill=(255, 255, 255, 45), width=2)
     draw.text((margin, 992), "@yordammarkaz", font=f_brand, fill=(255, 255, 255))
 
@@ -298,7 +330,6 @@ def create_infographic(data: dict, output_path: str) -> None:
 def sanitize_telegram_html(text: str) -> str:
     text = re.sub(r"<br\s*/?>", "\n", text, flags=re.IGNORECASE)
     text = re.sub(r"</?p>", "\n", text, flags=re.IGNORECASE)
-    # Ruxsat etilmagan teglarni tozalash
     text = re.sub(r"<(?!/?(b|i|u|s|a|code|pre)\b)[^>]+>", "", text)
     text = re.sub(r"\n{3,}", "\n\n", text).strip()
     return text
