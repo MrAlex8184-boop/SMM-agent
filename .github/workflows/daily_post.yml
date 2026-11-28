@@ -2,14 +2,14 @@ name: Daily Telegram SMM Post
 
 on:
   schedule:
-    # 04:30 UTC = Toshkent 09:30 (Ertalabki goryachiy turlar)
+    # 04:30 UTC = Toshkent 09:30 (Ertalabki 5 ta turli operatorlardan goryachiy turlar)
     - cron: '30 4 * * *'
-    # 08:00 UTC = Toshkent 13:00 (Tushlikdagi batafsil viza qo'llanmasi)
-    - cron: '0 8 * * *'
+    # 10:00 UTC = Toshkent 15:00 (Tushlikdagi batafsil viza qo'llanmasi)
+    - cron: '0 10 * * *'
   workflow_dispatch:
     inputs:
       post_type:
-        description: 'Qaysi turdagi postni sinab ko‘ramiz?'
+        description: 'Qaysi postni sinab ko‘ramiz?'
         required: true
         default: 'auto'
         type: choice
@@ -35,7 +35,9 @@ jobs:
           python-version: '3.11'
 
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: |
+          pip install -r requirements.txt
+          playwright install --with-deps chromium
 
       - name: Generate and publish post
         env:
