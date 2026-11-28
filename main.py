@@ -48,11 +48,11 @@ def fetch_channel_posts(username: str, hours_limit: int = 36) -> list[str]:
     posts = []
     now_utc = datetime.now(timezone.utc)
     try:
-        resp = requests.get(url, headers=HEADERS, timeout=12)
+        resp = requests.get(url, headers=HEADERS, timeout=10)
         if resp.status_code != 200:
             return []
         soup = BeautifulSoup(resp.text, "html.parser")
-        wraps = soup.select(".tgme_widget_message_wrap")[-6:]
+        wraps = soup.select(".tgme_widget_message_wrap")[-4:]
         for w in wraps:
             time_tag = w.select_one("time[datetime]")
             if time_tag and time_tag.has_attr("datetime"):
@@ -69,7 +69,7 @@ def fetch_channel_posts(username: str, hours_limit: int = 36) -> list[str]:
                 br.replace_with("\n")
             text = re.sub(r"\n{3,}", "\n\n", text_div.get_text()).strip()
             if len(text) >= 70:
-                posts.append(f"[@{username}]: {text[:480]}")
+                posts.append(f"[@{username}]: {text[:340]}")
     except Exception:
         return []
     return posts
@@ -77,18 +77,18 @@ def fetch_channel_posts(username: str, hours_limit: int = 36) -> list[str]:
 
 def gather_all_news() -> list[str]:
     collected = []
-    with ThreadPoolExecutor(max_workers=6) as executor:
+    with ThreadPoolExecutor(max_workers=8) as executor:
         futures = {executor.submit(fetch_channel_posts, ch, 36): ch for ch in CHANNELS}
         for future in as_completed(futures):
             collected.extend(future.result())
 
     if len(collected) < 8:
-        with ThreadPoolExecutor(max_workers=6) as executor:
+        with ThreadPoolExecutor(max_workers=8) as executor:
             futures = {executor.submit(fetch_channel_posts, ch, 96): ch for ch in CHANNELS}
             for future in as_completed(futures):
                 collected.extend(future.result())
 
-    return collected[:85]
+    return collected[:45]
 
 
 def load_history() -> list[str]:
@@ -110,10 +110,10 @@ def save_history(history: list[str], new_topic: str) -> None:
 
 def get_available_flash_models() -> list[str]:
     fallback = [
+        "models/gemini-flash-lite-latest",
         "models/gemini-flash-latest",
-        "models/gemini-3-flash-preview",
         "models/gemini-2.5-flash",
-        "models/gemini-2.0-flash",
+        "models/gemini-3-flash-preview",
     ]
     try:
         resp = requests.get(
@@ -131,7 +131,8 @@ def get_available_flash_models() -> list[str]:
                     and not any(x in name.lower() for x in ["image", "tts", "audio", "embedding"])
                 ):
                     dynamic.append(name)
-            dynamic.sort(key=lambda n: ("lite" in n.lower(), "preview" in n.lower()))
+            # Tezkor lite va barqaror modellarni birinchi o'ringa qo'yamiz
+            dynamic.sort(key=lambda n: ("preview" in n.lower(), "lite" not in n.lower()))
             seen = set()
             ordered = []
             for m in dynamic + fallback:
@@ -193,10 +194,16 @@ MANBA XABARLAR:
     last_error = None
     for model_name in get_available_flash_models():
         url = f"https://generativelanguage.googleapis.com/v1beta/{model_name}:generateContent?key={GEMINI_API_KEY}"
-        resp = requests.post(url, json=payload, timeout=45)
-        if resp.status_code in (404, 429):
+        try:
+            resp = requests.post(url, json=payload, timeout=120)
+        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
+            last_error = f"{model_name}: {e}"
+            continue
+
+        if resp.status_code in (400, 404, 429, 500, 503):
             last_error = f"{model_name}: {resp.status_code} - {resp.text}"
             continue
+
         resp.raise_for_status()
         print("Tanlangan AI model:", model_name)
         raw_text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
