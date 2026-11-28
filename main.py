@@ -12,29 +12,37 @@ from PIL import Image, ImageDraw, ImageFont
 # --- ASOSIY SOZLAMALAR ---
 TELEGRAM_BOT_TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
 GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
+GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "").strip()
+POST_MODE_INPUT = os.environ.get("POST_MODE", "auto").strip().lower()
+
 TARGET_CHANNEL = "@yordammarkaz"
 CHANNEL_LINK = "https://t.me/yordammarkaz"
 HISTORY_FILE = "history.json"
 IMAGE_PATH = "infographic.png"
 
-# Faqat sayohat, turizm, elchixona va viza yo'nalishidagi kanallar
-CHANNELS = [
+# 1. Tushlikdagi viza va sayohat ekspert posti uchun saralangan kanallar (XBA va vakansiyalar olib tashlangan)
+VISA_CHANNELS = [
     "grandviza", "americauz_vc", "visalab_uz", "visacentuz", "visa4you_uz",
-    "visatouruz", "VisaInfoUz", "mirmuhammad_ergashev", "getvisauzb",
-    "yevropa_orzusi", "canadali", "bestglobalize",
-    "international_migration_line", "germaniyada_uzbeklar",
-    "talimvizasi", "humogroupofficial", "humovizamarkazi", "USAUzbekistan",
-    "ukinuzbekistan", "uzbekmfa", "uzbektourismofficial",
-    "green_card_yangiliklari", "engarzonbiletchi", "umrabilet",
-    "SamarkandTourism_Official", "saftravel", "bahromismailov",
-    "shustrusa", "koreyavizastudent", "ganiev_tarjimon",
-    "globuz_vizachi", "tlscontact_tashkent", "garant_immigration",
-    "ravzagamarhamat", "teachernobleman", "mingazov_lawyer",
-    "easy_visa_consulting", "globalconsult_uzb", "buran_consult"
+    "VisaInfoUz", "mirmuhammad_ergashev", "getvisauzb", "yevropa_orzusi",
+    "canadali", "bestglobalize", "international_migration_line",
+    "germaniyada_uzbeklar", "talimvizasi", "humogroupofficial",
+    "humovizamarkazi", "USAUzbekistan", "ukinuzbekistan", "uzbekmfa",
+    "uzbektourismofficial", "green_card_yangiliklari",
+    "SamarkandTourism_Official", "bahromismailov", "shustrusa",
+    "koreyavizastudent", "ganiev_tarjimon", "globuz_vizachi",
+    "tlscontact_tashkent", "garant_immigration", "teachernobleman",
+    "mingazov_lawyer", "easy_visa_consulting", "globalconsult_uzb",
+    "buran_consult"
 ]
 
-# Ish vakansiyalari va XBA e'lonlarini avtomatik bloklovchi so'zlar
-BLOCKED_KEYWORDS = [
+# 2. Ertalabki "Goryachiy turlar" posti uchun sayohat va chipta kanallari
+TOUR_CHANNELS = [
+    "visatouruz", "engarzonbiletchi", "umrabilet", "saftravel",
+    "ravzagamarhamat", "uzbektourismofficial", "SamarkandTourism_Official"
+]
+
+# XBA, ish vakansiyalari va chala PDF fayl reklamasini bloklovchi so'zlar
+BLOCKED_JOB_KEYWORDS = [
     "vakansiya", "ish o'rin", "ish o‘rin", "ishchi kerak", "xodim kerak",
     "oylik maosh", "maosh:", "soatiga $", "soatiga €", "xususiy bandlik",
     "xba", "mavsumiy ish", "eps-topik", "eps topik", "ishga taklif",
@@ -43,27 +51,47 @@ BLOCKED_KEYWORDS = [
     "ish vizasi", "ishga joylash"
 ]
 
+TEASER_ONLY_PHRASES = [
+    "faylni yuklab oling", "pdf faylda", "pastdagi faylda",
+    "qo'llanmani yuklab", "qo‘llanmani yuklab", "chek-listni yuklab",
+    "ro'yxatni yuklab", "ro‘yxatni yuklab"
+]
+
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
 }
 
 
-def is_job_advertisement(text: str) -> bool:
+def determine_mode() -> str:
+    if POST_MODE_INPUT in ("tours", "visa"):
+        return POST_MODE_INPUT
+    tashkent_hour = datetime.now(timezone(timedelta(hours=5))).hour
+    return "tours" if tashkent_hour < 11 else "visa"
+
+
+def is_valid_source_post(text: str, mode: str) -> bool:
     lowered = text.lower()
-    return any(kw in lowered for kw in BLOCKED_KEYWORDS)
+    if any(kw in lowered for kw in BLOCKED_JOB_KEYWORDS):
+        return False
+    # Agar post faqat biriktirilgan PDF faylga ishora qilib, o'zida ma'lumot bermasa — o'tkazib yuboramiz
+    if mode == "visa" and len(text) < 220 and any(p in lowered for p in TEASER_ONLY_PHRASES):
+        return False
+    return True
 
 
-def fetch_channel_posts(username: str, hours_limit: int = 36) -> list[str]:
+def fetch_channel_posts(username: str, mode: str, hours_limit: int = 48) -> list[str]:
     url = f"https://t.me/s/{username}"
     posts = []
     now_utc = datetime.now(timezone.utc)
     try:
-        resp = requests.get(url, headers=HEADERS, timeout=10)
+        resp = requests.get(url, headers=HEADERS, timeout=12)
         if resp.status_code != 200:
             return []
         soup = BeautifulSoup(resp.text, "html.parser")
         wraps = soup.select(".tgme_widget_message_wrap")[-5:]
         for w in wraps:
+            # Hujjat (PDF) ilova qilingan qisqa tizerlarni filtrlaymiz
+            has_doc = w.select_one(".tgme_widget_message_document") is not None
             time_tag = w.select_one("time[datetime]")
             if time_tag and time_tag.has_attr("datetime"):
                 try:
@@ -78,27 +106,31 @@ def fetch_channel_posts(username: str, hours_limit: int = 36) -> list[str]:
             for br in text_div.find_all("br"):
                 br.replace_with("\n")
             text = re.sub(r"\n{3,}", "\n\n", text_div.get_text()).strip()
-            if len(text) >= 70 and not is_job_advertisement(text):
-                posts.append(f"[@{username}]: {text[:360]}")
+
+            if has_doc and len(text) < 350:
+                continue
+            if len(text) >= 90 and is_valid_source_post(text, mode):
+                posts.append(f"[@{username}]: {text[:1200]}")
     except Exception:
         return []
     return posts
 
 
-def gather_all_news() -> list[str]:
+def gather_telegram_news(mode: str) -> list[str]:
+    target_list = TOUR_CHANNELS if mode == "tours" else VISA_CHANNELS
     collected = []
     with ThreadPoolExecutor(max_workers=8) as executor:
-        futures = {executor.submit(fetch_channel_posts, ch, 36): ch for ch in CHANNELS}
+        futures = {executor.submit(fetch_channel_posts, ch, mode, 48): ch for ch in target_list}
         for future in as_completed(futures):
             collected.extend(future.result())
 
-    if len(collected) < 8:
+    if len(collected) < 6:
         with ThreadPoolExecutor(max_workers=8) as executor:
-            futures = {executor.submit(fetch_channel_posts, ch, 96): ch for ch in CHANNELS}
+            futures = {executor.submit(fetch_channel_posts, ch, mode, 120): ch for ch in target_list}
             for future in as_completed(futures):
                 collected.extend(future.result())
 
-    return collected[:45]
+    return collected[:30]
 
 
 def load_history() -> list[str]:
@@ -113,17 +145,17 @@ def load_history() -> list[str]:
 
 
 def save_history(history: list[str], new_topic: str) -> None:
-    updated = ([new_topic] + history)[:25]
+    updated = ([new_topic] + history)[:30]
     with open(HISTORY_FILE, "w", encoding="utf-8") as f:
         json.dump(updated, f, ensure_ascii=False, indent=2)
 
 
-def get_available_flash_models() -> list[str]:
+def get_gemini_models() -> list[str]:
     fallback = [
-        "models/gemini-flash-lite-latest",
-        "models/gemini-flash-latest",
         "models/gemini-2.5-flash",
+        "models/gemini-flash-latest",
         "models/gemini-3-flash-preview",
+        "models/gemini-flash-lite-latest",
     ]
     try:
         resp = requests.get(
@@ -137,11 +169,12 @@ def get_available_flash_models() -> list[str]:
                 methods = m.get("supportedGenerationMethods", [])
                 if (
                     "generateContent" in methods
-                    and "flash" in name.lower()
-                    and not any(x in name.lower() for x in ["image", "tts", "audio", "embedding"])
+                    and ("flash" in name.lower() or "pro" in name.lower())
+                    and not any(x in name.lower() for x in ["image", "tts", "audio", "embedding", "computer"])
                 ):
                     dynamic.append(name)
-            dynamic.sort(key=lambda n: ("preview" in n.lower(), "lite" not in n.lower()))
+            # Kuchli standart Flash modellarini birinchi o'ringa qo'yamiz
+            dynamic.sort(key=lambda n: ("lite" in n.lower(), "pro" in n.lower(), "preview" in n.lower()))
             seen = set()
             ordered = []
             for m in dynamic + fallback:
@@ -154,79 +187,224 @@ def get_available_flash_models() -> list[str]:
     return fallback
 
 
-def generate_post_with_gemini(news_items: list[str], history: list[str]) -> dict:
-    history_text = "\n".join(f"- {h}" for h in history) if history else "Hali post chiqarilmagan."
-    news_blob = "\n---\n".join(news_items)
+def search_google_via_gemini(mode: str) -> str:
+    """Gemini Google Search Grounding orqali veb-saytlardan eng so'nggi ma'lumotlarni qidiradi."""
+    tashkent_date = datetime.now(timezone(timedelta(hours=5))).strftime("%Y-%m-%d")
 
-    prompt = f"""
-Sen @yordammarkaz Telegram kanalining bosh muharririsan. Kanal muallifi — xususiy bandlik agentligi (XBA) EMAS, balki SAYOHAT (turistik) va BIZNES vizalari bilan shug'ullanuvchi professional viza mutaxassisi.
-
-VAZIFA:
-Quyidagi manbalardan olingan xabarlarni tahlil qilib, o'zbekistonlik sayohatchilar va tadbirkorlar uchun ENG FOYDALI, DOLZARB va ISHONCHLI 1 ta mavzuni tanla.
-
-USTUVOR MAVZULAR (faqat shulardan tanla):
-- Turistik (sayohat) va biznes vizalar (AQSH B1/B2, Shengen, Buyuk Britaniya, Kanada, Yaponiya, Koreya, BAA, Xitoy va boshqalar).
-- Elchixonalar va viza markazlari (TLScontact, VFS Global) yangiliklari, suhbat sanalari, hujjat topshirish va viza olish bo'yicha amaliy tavsiyalar.
-- O'zbekiston fuqarolari uchun vizasiz rejim yangiliklari, E-Visa va chegara/bojxona qoidalari.
-- Xalqaro aviareyslar, aviakompaniya talablari va sayohat bo'yicha foydali ma'lumotlar.
-
-QAT'IY TAQIQLAR:
-1. HECH QACHON ish vakansiyalari, xorijda ishlash, mavsumiy ishlar, zavod/qurilish ishlari, oylik maosh ko'rsatilgan e'lonlar, XBA takliflari yoki ishchi vizalari haqida post YARATMA!
-2. Boshqa viza firmalari yoki turagentliklarning to'g'ridan-to'g'ri reklamasini ("joylar soni cheklangan", "arzon narxda olib beramiz", shaxsiy telefon raqamlar) CHIQARIB TASHLA. Faqat umumiy va foydali yangilik/maslahat shaklida yoz.
-3. Quyidagi avval yoritilgan mavzularni TAKRORLAMA:
-{history_text}
-4. Post matni (telegram_post) sof o'zbek tilida (lotin alifbosida), tushunarli, xatosiz va ekspert uslubida bo'lsin.
-5. telegram_post matnida faqat Telegram HTML teglaridan (<b>, <i>) foydalan. Hech qanday <br>, <p>, ** yoki # belgilarini ishlatma.
-6. telegram_post uzunligi 550 dan 800 belgigacha bo'lsin (chunki oxiriga kanal havolasi qo'shiladi).
-7. Matn oxiriga kanal havolasini o'zing yozma, uni dastur avtomatik qo'shadi.
-
-Javobni FAQAT quyidagi JSON formatida qaytar:
-{{
-  "topic_summary": "Qisqa mavzu nomi (takrorlanishni tekshirish uchun)",
-  "badge": "Qisqa kategoriya (masalan: VIZA YANGILIGI yoki SAYOHAT QOIDALARI yoki BIZNES VIZA)",
-  "country_tag": "Davlat yoki yo'nalish (masalan: AQSH • B1/B2 VIZA yoki YEVROPA • SHENGEN)",
-  "headline": "Infografika uchun qisqa va ta'sirli sarlavha (ko'pi bilan 7 ta so'z)",
-  "key_points": [
-    "1-asosiy fakt (ko'pi bilan 9 ta so'z)",
-    "2-asosiy fakt (ko'pi bilan 9 ta so'z)",
-    "3-asosiy fakt (ko'pi bilan 9 ta so'z)"
-  ],
-  "theme": "navy yoki emerald yoki royal yoki crimson",
-  "telegram_post": "Telegram kanal uchun tayyor HTML formatdagi post matni"
-}}
-
-MANBA XABARLAR:
-{news_blob}
+    if mode == "tours":
+        search_prompt = f"""
+Bugungi sana: {tashkent_date}.
+Google Search orqali O'zbekistondagi yirik turoperatorlar va turagentliklarning (Fun&Sun Uzbekistan / funsun.uz, EasyBooking / easybooking.uz, Mashhur Travel, Saf Travel, Asialux Travel, Kompas Tour) oxirgi kunlardagi eng arzon va qaynoq ("goryachiy") tur paketlarini qidir.
+Topilgan turlar bo'yicha quyidagi aniq ma'lumotlarni jamlab ber:
+1. Yo'nalish (Misr, Dubay, Turkiya, Tailand, Vyetnam, Maldiv, Umra va h.k.)
+2. Uchish sanalari, kunlar soni, mehmonxona va ovqatlanish turi
+3. Narxi (1 kishi uchun)
+4. Qaysi turoperator/turagentlik ekani va ularning rasmiy telefon raqami, sayti yoki Telegram manzili.
+Faqat real topilgan ma'lumotlarni yoz.
+"""
+    else:
+        search_prompt = f"""
+Bugungi sana: {tashkent_date}.
+Google Search orqali O'zbekiston fuqarolari uchun eng so'nggi viza va xalqaro sayohat yangiliklarini qidir:
+- Shengen (Yevropa) vizasi, AQSH (B1/B2) vizasi, Green Card (DV Lottery), Yaponiya, Braziliya, Turkiya, Buyuk Britaniya, Koreya vizalari yoki vizasiz rejim yangiliklari.
+- O'zbekiston TIV (gov.uz/mfa), elchixonalar, TLScontact, VFS Global rasmiy xabarlari va hujjat topshirish talablari.
+Topilgan eng dolzarb 2-3 ta yangilikni barcha aniq tafsilotlari, hujjat nomlari, to'lov miqdorlari va sanalari bilan batafsil bayon qil.
 """
 
     payload = {
-        "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {
-            "temperature": 0.4,
-            "responseMimeType": "application/json"
-        }
+        "contents": [{"parts": [{"text": search_prompt}]}],
+        "tools": [{"google_search": {}}],
+        "generationConfig": {"temperature": 0.3},
     }
 
+    for model_name in get_gemini_models()[:3]:
+        url = f"https://generativelanguage.googleapis.com/v1beta/{model_name}:generateContent?key={GEMINI_API_KEY}"
+        try:
+            resp = requests.post(url, json=payload, timeout=90)
+            if resp.ok:
+                parts = resp.json()["candidates"][0]["content"]["parts"]
+                text = "\n".join(p.get("text", "") for p in parts if "text" in p).strip()
+                if len(text) > 120:
+                    print("Google Search muvaffaqiyatli bajarildi:", model_name)
+                    return text
+        except Exception:
+            continue
+    return ""
+
+
+def build_editorial_prompt(mode: str, tg_news: list[str], google_research: str, history: list[str]) -> str:
+    history_text = "\n".join(f"- {h}" for h in history) if history else "Hali post chiqarilmagan."
+    tg_blob = "\n---\n".join(tg_news) if tg_news else "Telegram manbalardan qo'shimcha xabar olinmadi."
+    google_blob = google_research if google_research else "Google qidiruv natijasi bo'sh."
+
+    if mode == "tours":
+        return f"""
+Sen @yordammarkaz Telegram kanalining bosh muharririsan. Hozir ERTALABKI "GORYACHIY TURLAR" rukni uchun post tayyorlayapsan.
+
+VAZIFA:
+Quyidagi Google qidiruv natijalari (Fun&Sun, EasyBooking, Mashhur Travel, Saf Travel va boshqalar) hamda sayohat kanallaridan olingan ma'lumotlarni tahlil qilib, o'zbekistonlik sayohatchilar uchun BUGUNGI ENG QAYNOQ VA ARZON 3–4 TA TUR PAKETNI saralab, chiroyli jamlanma post tayyorla.
+
+MUHIM QOIDALAR:
+1. Har bir tanlangan tur uchun quyidagilarni ANIQ ko'rsat:
+   - Davlat / shahar va uchish sanasi (yoki davomiyligi)
+   - Mehmonxona darajasi va ovqatlanish turi (masalan: 4* / All Inclusive)
+   - Narxi (1 kishi uchun)
+   - Qaysi turagentlik yoki turoperator taklif qilayotgani va MUROJAAT UCHUN TELEFON RAQAMI yoki TELEGRAM @USERNAME manzili (agar manbada bo'lsa, albatta qoldir — o'chirib tashlama!).
+2. Quyidagi avval chiqqan mavzularni takrorlama:
+{history_text}
+3. Xabar sof o'zbek tilida (lotin alifbosida) bo'lsin. Faqat Telegram HTML teglaridan (<b>, <i>) foydalan. Markdown (** yoki #) va <br>/<p> teglarini ishlatma.
+4. "short_caption" — infografika rasm ostida chiqadigan qisqa anons (450–650 belgi).
+5. "full_article" — barcha goryachiy turlar, narxlar, shartlar va operator kontaktlari to'liq yozilgan batafsil matn (1200–2200 belgi).
+
+Javobni FAQAT quyidagi JSON formatida qaytar:
+{{
+  "topic_summary": "Qisqa mavzu nomi",
+  "badge": "GORYACHIY TURLAR",
+  "country_tag": "BUGUNGI ENG ARZON YO'NALISHLAR",
+  "headline": "Infografika uchun ta'sirli sarlavha (ko'pi bilan 7 ta so'z)",
+  "key_points": [
+    "1-yo'nalish va narx (ko'pi bilan 8 ta so'z)",
+    "2-yo'nalish va narx (ko'pi bilan 8 ta so'z)",
+    "3-yo'nalish va narx (ko'pi bilan 8 ta so'z)"
+  ],
+  "theme": "crimson",
+  "short_caption": "Rasm ostidagi qisqa kirish matni (HTML)",
+  "full_article": "Turlar ro'yxati, narxlar va operator kontaktlari yozilgan batafsil matn (HTML)"
+}}
+
+GOOGLE QIDIRUV NATIJALARI:
+{google_blob}
+
+TELEGRAM SAYOHAT KANALLARI XABARLARI:
+{tg_blob}
+"""
+    else:
+        return f"""
+Sen @yordammarkaz Telegram kanalining bosh muharririsan. Kanal egasi — XBA EMAS, balki SAYOHAT (turistik) va BIZNES vizalar bo'yicha professional viza mutaxassisi.
+Hozir TUSHLIK VAQTIDAGI ASOSIY EKSPERT POSTNI tayyorlayapsan.
+
+VAZIFA:
+Quyidagi Google qidiruv natijalari hamda viza/elchixona kanallaridan olingan ma'lumotlarni tahlil qilib, o'zbekistonlik sayohatchilar uchun ENG DOLZARB 1 TA MAVZUNI tanla (masalan: Shengen, AQSH B1/B2, Green Card, Yaponiya, Braziliya, Turkiya, Buyuk Britaniya vizasi yoki vizasiz sayohat qoidalari).
+
+QAT'IY SIFAT QOIDALARI (JUDA MUHIM!):
+1. HECH QACHON CHALA YOKI UMUMIY GAP YOZMA! Masalan, "48 ta hujjat yig'ish kerak" deb yozib, u hujjatlar nima ekanini aytmasdan tashlab ketish QAT'IYAN TAQIQLANADI.
+2. Tanlangan mavzu bo'yicha o'quvchi boshqa joydan ma'lumot qidirmaydigan darajada TO'LIQ, BATAFSIL va AMALIY qo'llanma yoz:
+   - Kerakli hujjatlarning ANIQ NOMLARI (masalan: xorijga chiqish pasporti, ish joyidan ma'lumotnoma, oxirgi 3 oylik bank ko'chirmasi, tibbiy sug'urta va h.k.)
+   - Har bir hujjat yoki bosqich qanday to'g'ri rasmiylashtirilishi, qayerga topshirilishi (elchixona, TLScontact, VFS Global, onlayn portal), to'lov miqdori va ko'rib chiqish muddati.
+3. Ish vakansiyalari, XBA, mavsumiy ishlar yoki ishchi vizalari haqida umuman yozma! Boshqa viza firmalarining reklama raqamlarini qo'shma.
+4. Quyidagi avval yoritilgan mavzularni TAKRORLAMA:
+{history_text}
+5. Sof o'zbek tilida (lotin alifbosida), tushunarli va professional ekspert uslubida yoz. Faqat Telegram HTML teglaridan (<b>, <i>) foydalan.
+6. "short_caption" — infografika rasm ostida chiqadigan qisqa anons (450–650 belgi).
+7. "full_article" — barcha hujjat nomlari, bosqichlar va amaliy tavsiyalar batafsil yozilgan to'liq maqola (1400–2500 belgi).
+
+Javobni FAQAT quyidagi JSON formatida qaytar:
+{{
+  "topic_summary": "Qisqa mavzu nomi",
+  "badge": "VIZA QO'LLANMASI",
+  "country_tag": "Davlat yoki yo'nalish (masalan: SHENGEN • YEVROPA VIZASI)",
+  "headline": "Infografika uchun aniq sarlavha (ko'pi bilan 7 ta so'z)",
+  "key_points": [
+    "1-asosiy bosqich yoki talab (ko'pi bilan 8 ta so'z)",
+    "2-asosiy bosqich yoki talab (ko'pi bilan 8 ta so'z)",
+    "3-asosiy bosqich yoki talab (ko'pi bilan 8 ta so'z)"
+  ],
+  "theme": "navy",
+  "short_caption": "Rasm ostidagi qisqa kirish matni (HTML)",
+  "full_article": "Barcha hujjat nomlari va qadam-baqadam tartib yozilgan batafsil ekspert maqola (HTML)"
+}}
+
+GOOGLE QIDIRUV NATIJALARI:
+{google_blob}
+
+TELEGRAM VIZA KANALLARI XABARLARI:
+{tg_blob}
+"""
+
+
+def parse_json_response(raw_text: str) -> dict:
+    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text.strip())
+    start = cleaned.find("{")
+    end = cleaned.rfind("}")
+    if start != -1 and end != -1:
+        cleaned = cleaned[start : end + 1]
+    return json.loads(cleaned)
+
+
+def call_gemini(prompt: str) -> dict:
+    payload = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {
+            "temperature": 0.35,
+            "responseMimeType": "application/json",
+        },
+    }
     last_error = None
-    for model_name in get_available_flash_models():
+    for model_name in get_gemini_models():
         url = f"https://generativelanguage.googleapis.com/v1beta/{model_name}:generateContent?key={GEMINI_API_KEY}"
         try:
             resp = requests.post(url, json=payload, timeout=120)
-        except (requests.exceptions.Timeout, requests.exceptions.ConnectionError) as e:
+        except Exception as e:
             last_error = f"{model_name}: {e}"
             continue
 
         if resp.status_code in (400, 404, 429, 500, 503):
-            last_error = f"{model_name}: {resp.status_code} - {resp.text}"
+            last_error = f"{model_name}: {resp.status_code} - {resp.text[:200]}"
             continue
 
         resp.raise_for_status()
-        print("Tanlangan AI model:", model_name)
+        print("Post tayyorlagan asosiy AI (Gemini):", model_name)
         raw_text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
-        raw_text = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text.strip())
-        return json.loads(raw_text)
+        return parse_json_response(raw_text)
 
-    raise RuntimeError(f"Mos Gemini modeli topilmadi. Oxirgi xato: {last_error}")
+    raise RuntimeError(f"Gemini barcha modellarda xatolik berdi: {last_error}")
+
+
+def call_groq_fallback(prompt: str) -> dict:
+    if not GROQ_API_KEY:
+        raise RuntimeError("GROQ_API_KEY kiritilmagan, zaxira AI ishga tushmadi.")
+
+    groq_models = [
+        "llama-3.3-70b-versatile",
+        "openai/gpt-oss-120b",
+        "qwen/qwen3-32b",
+    ]
+    headers = {
+        "Authorization": f"Bearer {GROQ_API_KEY}",
+        "Content-Type": "application/json",
+    }
+    last_error = None
+    for model in groq_models:
+        payload = {
+            "model": model,
+            "messages": [
+                {
+                    "role": "system",
+                    "content": "Sen professional o'zbek tilidagi sayohat va viza muharririsan. Javobni faqat so'ralgan JSON formatida qaytar.",
+                },
+                {"role": "user", "content": prompt},
+            ],
+            "temperature": 0.35,
+            "response_format": {"type": "json_object"},
+        }
+        try:
+            resp = requests.post(
+                "https://api.groq.com/openai/v1/chat/completions",
+                headers=headers,
+                json=payload,
+                timeout=90,
+            )
+            if not resp.ok:
+                last_error = f"{model}: {resp.status_code} - {resp.text[:200]}"
+                continue
+            print("Zaxira AI ishga tushdi (Groq):", model)
+            raw_text = resp.json()["choices"][0]["message"]["content"]
+            return parse_json_response(raw_text)
+        except Exception as e:
+            last_error = f"{model}: {e}"
+            continue
+
+    raise RuntimeError(f"Groq zaxira AI ham xatolik berdi: {last_error}")
 
 
 def load_font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
@@ -277,9 +455,9 @@ def create_infographic(data: dict, output_path: str) -> None:
     f_badge = load_font(24, bold=True)
     f_date = load_font(24, bold=False)
     f_tag = load_font(26, bold=True)
-    f_title = load_font(52, bold=True)
+    f_title = load_font(50, bold=True)
     f_num = load_font(28, bold=True)
-    f_point = load_font(33, bold=False)
+    f_point = load_font(32, bold=False)
     f_brand = load_font(30, bold=True)
     f_sub = load_font(24, bold=False)
 
@@ -287,7 +465,7 @@ def create_infographic(data: dict, output_path: str) -> None:
     tashkent_now = datetime.now(timezone(timedelta(hours=5)))
     date_str = tashkent_now.strftime("%d.%m.%Y")
 
-    badge_text = data.get("badge", "VIZA YANGILIGI").upper()[:26]
+    badge_text = data.get("badge", "VIZA QO'LLANMASI").upper()[:26]
     bbox = draw.textbbox((0, 0), badge_text, font=f_badge)
     bw = (bbox[2] - bbox[0]) + 44
     bh = 52
@@ -297,15 +475,15 @@ def create_infographic(data: dict, output_path: str) -> None:
     d_bbox = draw.textbbox((0, 0), date_str, font=f_date)
     draw.text((W - margin - (d_bbox[2] - d_bbox[0]), 80), date_str, font=f_date, fill=(203, 213, 225))
 
-    country_tag = data.get("country_tag", "SAYOHAT • BIZNES VIZA").upper()[:34]
+    country_tag = data.get("country_tag", "SAYOHAT • BIZNES VIZA").upper()[:36]
     draw.text((margin, 155), country_tag, font=f_tag, fill=pal["accent"])
 
-    headline = data.get("headline", "Sayohatchilar uchun muhim yangilik")
+    headline = data.get("headline", "Sayohatchilar uchun batafsil qo'llanma")
     wrapped_title = textwrap.wrap(headline, width=26)[:3]
     y_cursor = 205
     for line in wrapped_title:
         draw.text((margin, y_cursor), line, font=f_title, fill=(255, 255, 255))
-        y_cursor += 68
+        y_cursor += 66
 
     y_cursor += 14
     draw.rounded_rectangle([margin, y_cursor, margin + 120, y_cursor + 8], radius=4, fill=pal["accent"])
@@ -351,6 +529,7 @@ def create_infographic(data: dict, output_path: str) -> None:
 
 
 def sanitize_telegram_html(text: str) -> str:
+    text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
     text = re.sub(r"<br\s*/?>", "\n", text, flags=re.IGNORECASE)
     text = re.sub(r"</?p>", "\n", text, flags=re.IGNORECASE)
     text = re.sub(r"<(?!/?(b|i|u|s|a|code|pre)\b)[^>]+>", "", text)
@@ -358,42 +537,78 @@ def sanitize_telegram_html(text: str) -> str:
     return text
 
 
-def send_to_telegram(image_path: str, post_text: str) -> None:
-    clean_text = sanitize_telegram_html(post_text)
+def send_to_telegram(image_path: str, ai_data: dict) -> None:
     footer = f'\n\n👉 <a href="{CHANNEL_LINK}">@yordammarkaz</a>'
-    max_body_len = 1015 - len(footer)
 
-    if len(clean_text) > max_body_len:
-        clean_text = clean_text[:max_body_len].rsplit(" ", 1)[0] + "..."
+    short_caption = sanitize_telegram_html(ai_data.get("short_caption", ""))
+    full_article = sanitize_telegram_html(ai_data.get("full_article", ""))
 
-    caption = clean_text + footer
+    if not short_caption:
+        short_caption = full_article[:550]
 
-    url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendPhoto"
+    max_cap_len = 1000 - len(footer)
+    if len(short_caption) > max_cap_len:
+        short_caption = short_caption[:max_cap_len].rsplit(" ", 1)[0] + "..."
+
+    # 1-xabar: Infografika rasm + qisqa kirish
+    photo_url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendPhoto"
     with open(image_path, "rb") as photo:
         resp = requests.post(
-            url,
+            photo_url,
             data={
                 "chat_id": TARGET_CHANNEL,
-                "caption": caption,
+                "caption": short_caption + footer,
                 "parse_mode": "HTML",
             },
             files={"photo": photo},
             timeout=30,
         )
     if not resp.ok:
-        raise RuntimeError(f"Telegram API xatosi: {resp.status_code} - {resp.text}")
+        raise RuntimeError(f"Telegram sendPhoto xatosi: {resp.status_code} - {resp.text}")
+
+    # 2-xabar: Rasm ostida to'liq va batafsil qo'llanma (ovozsiz bildirishnoma bilan)
+    if full_article and len(full_article) > 250:
+        max_msg_len = 4080 - len(footer)
+        if len(full_article) > max_msg_len:
+            full_article = full_article[:max_msg_len].rsplit(" ", 1)[0] + "..."
+
+        msg_url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
+        msg_resp = requests.post(
+            msg_url,
+            data={
+                "chat_id": TARGET_CHANNEL,
+                "text": full_article + footer,
+                "parse_mode": "HTML",
+                "disable_web_page_preview": True,
+                "disable_notification": True,
+            },
+            timeout=30,
+        )
+        if not msg_resp.ok:
+            raise RuntimeError(f"Telegram sendMessage xatosi: {msg_resp.status_code} - {msg_resp.text}")
 
 
 def main():
-    news_items = gather_all_news()
-    if not news_items:
-        raise RuntimeError("Manbalardan yangi xabarlar olinmadi.")
+    mode = determine_mode()
+    print("Ishga tushgan rejim:", mode)
+
+    tg_news = gather_telegram_news(mode)
+    google_research = search_google_via_gemini(mode)
+
+    if not tg_news and not google_research:
+        raise RuntimeError("Manbalardan va Google qidiruvdan ma'lumot olinmadi.")
 
     history = load_history()
-    ai_result = generate_post_with_gemini(news_items, history)
+    prompt = build_editorial_prompt(mode, tg_news, google_research, history)
+
+    try:
+        ai_result = call_gemini(prompt)
+    except Exception as gemini_err:
+        print("Gemini xatolik berdi, Groq zaxiraga o'tilmoqda:", gemini_err)
+        ai_result = call_groq_fallback(prompt)
 
     create_infographic(ai_result, IMAGE_PATH)
-    send_to_telegram(IMAGE_PATH, ai_result["telegram_post"])
+    send_to_telegram(IMAGE_PATH, ai_result)
     save_history(history, ai_result.get("topic_summary", ai_result.get("headline", "")))
     print("Post muvaffaqiyatli e'lon qilindi:", ai_result.get("headline"))
 
