@@ -70,7 +70,6 @@ def fetch_channel(username: str, mode: str, hours: int = 72) -> list[str]:
         if r.status_code != 200:
             return []
         soup = BeautifulSoup(r.text, "html.parser")
-        # Bitta kanal ustunlik qilmasligi uchun har bir kanaldan eng oxirgi 2 ta postni olamiz
         for w in soup.select(".tgme_widget_message_wrap")[-3:]:
             has_doc = w.select_one(".tgme_widget_message_document") is not None
             t_tag = w.select_one("time[datetime]")
@@ -187,7 +186,7 @@ QAT'IY QOIDALAR:
 1. 5 ta tur tanla va HAR BIR TUR BOSHQA-BOSHQA OPERATOR/AGENTLIKDAN bo'lsin (masalan: Asialuxe, Fun&Sun, EasyBooking, Mashhur Travel, Saf Travel yoki Visatour). Bitta agentlikning raqami yoki username'ini 2 marta yozish QAT'IYAN TAQIQLANGAN!
 2. Har bir turda: davlat/shahar, kunlar soni/mehmonxona, narx va o'sha operatorning telefon raqami, sayti yoki @username kontaktini ko'rsat.
 3. Umra, Haj, ziyorat va ish vakansiyalari haqida umuman yozma (hatto inkor shaklida ham!).
-4. "post_text" uzunligi 720-900 belgi bo'lsin (915 dan oshmasin!), sof o'zbek tilida, faqat <b> va <i> teglari bilan. Kanal havolasini qo'shma.
+4. "post_text" uzunligi 680-850 belgi bo'lsin (860 dan oshmasin!), sof o'zbek tilida, faqat <b> va <i> teglari bilan (ochilgan har bir tegni albatta yop!). Kanal havolasini qo'shma.
 5. Takrorlama: {hist}
 
 FAQAT JSON qaytar:
@@ -199,7 +198,7 @@ FAQAT JSON qaytar:
   {{"country":"TAILAND","price":"$650 dan","operator":"Mashhur Travel","image_query":"Phuket tropical beach Thailand"}},
   {{"country":"OZARBAYJON","price":"$290 dan","operator":"Saf Travel","image_query":"Flame Towers Baku Azerbaijan"}}
 ],
-"post_text":"720-900 belgilik HTML matn"}}
+"post_text":"680-850 belgilik HTML matn"}}
 
 GOOGLE QIDIRUV: {g_txt}
 TELEGRAM KANALLAR: {tg_txt}"""
@@ -208,7 +207,7 @@ TELEGRAM KANALLAR: {tg_txt}"""
 QAT'IY QOIDALAR:
 1. Ish vakansiyalari, ishchi vizalari, Umra yoki Haj haqida umuman yozma (hatto inkor shaklida ham bu so'zlarni ishlatma!).
 2. CHALA GAP YOZMA! Tanlangan viza bo'yicha kerakli HUJJATLARNING ANIQ NOMLARI, to'lov miqdori, qayerga topshirilishi va muhim shartlarini aniq sanab o't.
-3. "post_text" uzunligi 750-910 belgi bo'lsin (920 dan oshmasin!), sof o'zbek tilida, faqat <b> va <i> teglari bilan. Kanal havolasini qo'shma.
+3. "post_text" uzunligi 720-870 belgi bo'lsin (880 dan oshmasin!), sof o'zbek tilida, faqat <b> va <i> teglari bilan (ochilgan har bir tegni albatta yop!). Kanal havolasini qo'shma.
 4. "country_code" (USA, EU, UK, JAPAN, BRAZIL, TURKEY, KOREA, CANADA, UAE yoki GLOBE) va "landmark_query" (inglizcha obida nomi) ni aniq yoz.
 5. Takrorlama: {hist}
 
@@ -216,7 +215,7 @@ FAQAT JSON qaytar:
 {{"topic_summary":"mavzu","badge":"TURISTIK VA BIZNES VIZA","country_name":"AQSH • B1/B2 VIZA","country_code":"USA",
 "landmark_query":"Statue of Liberty New York","headline":"Qisqa sarlavha (6 so'zgacha)",
 "cards":[{{"title":"1-qadam","detail":"Aniq fakt (8 so'zgacha)"}},{{"title":"2-qadam","detail":"Aniq fakt"}},{{"title":"3-qadam","detail":"Aniq fakt"}}],
-"post_text":"750-910 belgilik batafsil HTML matn"}}
+"post_text":"720-870 belgilik batafsil HTML matn"}}
 
 GOOGLE QIDIRUV: {g_txt}
 TELEGRAM KANALLAR: {tg_txt}"""
@@ -263,25 +262,54 @@ def call_groq(prompt: str) -> dict:
     raise RuntimeError(f"Groq xatosi: {err}")
 
 
-def clean_html(text: str) -> str:
+def balance_telegram_html(text: str) -> str:
     text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
     text = re.sub(r"<br\s*/?>|</?p>", "\n", text, flags=re.IGNORECASE)
-    text = re.sub(r"<(?!/?(b|i|u|s|a|code|pre)\b)[^>]+>", "", text)
-    return re.sub(r"\n{3,}", "\n\n", text).strip()
+    soup = BeautifulSoup(text, "html.parser")
+    allowed = {"b", "i", "u", "s", "a", "code", "pre"}
+    for tag in list(soup.find_all(True)):
+        if tag.name not in allowed:
+            tag.unwrap()
+    cleaned = str(soup)
+    return re.sub(r"\n{3,}", "\n\n", cleaned).strip()
 
 
 def send_post(path: str, text: str) -> None:
-    body = clean_html(text)
+    body = balance_telegram_html(text)
     footer = f'\n\n👉 <a href="{CHANNEL_LINK}">@yordammarkaz</a>'
-    if len(body) > 995 - len(footer):
-        body = body[: 995 - len(footer)].rsplit(" ", 1)[0] + "..."
+    max_len = 980 - len(footer)
+
+    if len(body) > max_len:
+        lines = body.split("\n")
+        trimmed = ""
+        for ln in lines:
+            cand = (trimmed + "\n" + ln).strip() if trimmed else ln
+            if len(cand) <= max_len:
+                trimmed = cand
+            else:
+                break
+        body = trimmed if len(trimmed) > 300 else body[:max_len].rsplit(" ", 1)[0] + "..."
+        body = balance_telegram_html(body)
+
+    url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendPhoto"
     with open(path, "rb") as ph:
         r = requests.post(
-            f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendPhoto",
+            url,
             data={"chat_id": TARGET_CHANNEL, "caption": body + footer, "parse_mode": "HTML"},
             files={"photo": ph},
             timeout=30,
         )
+
+    if not r.ok and r.status_code == 400 and "can't parse entities" in r.text:
+        plain_body = re.sub(r"<[^>]+>", "", body)
+        with open(path, "rb") as ph:
+            r = requests.post(
+                url,
+                data={"chat_id": TARGET_CHANNEL, "caption": plain_body + footer, "parse_mode": "HTML"},
+                files={"photo": ph},
+                timeout=30,
+            )
+
     if not r.ok:
         raise RuntimeError(f"Telegram xatosi: {r.status_code} - {r.text}")
 
