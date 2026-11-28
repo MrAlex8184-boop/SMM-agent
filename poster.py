@@ -1,5 +1,6 @@
 import os
 import html
+import base64
 from datetime import datetime, timezone, timedelta
 import requests
 from playwright.sync_api import sync_playwright
@@ -15,37 +16,53 @@ FALLBACK_PHOTOS = [
 ]
 
 
-def find_scenic_image_url(query: str, fallback_idx: int = 0) -> str:
+def _url_to_data_uri(url: str) -> str:
+    r = requests.get(url, headers=WIKI_HEADERS, timeout=8)
+    if r.ok and len(r.content) > 1500:
+        ctype = r.headers.get("Content-Type", "image/jpeg").split(";")[0]
+        b64 = base64.b64encode(r.content).decode("ascii")
+        return f"data:{ctype};base64,{b64}"
+    return ""
+
+
+def fetch_image_data_uri(query: str, fallback_idx: int = 0) -> str:
     try:
         params = {
             "action": "query",
             "generator": "search",
             "gsrsearch": f"filetype:bitmap {query}",
             "gsrnamespace": 6,
-            "gsrlimit": 8,
+            "gsrlimit": 6,
             "prop": "imageinfo",
             "iiprop": "url|size",
-            "iiurlwidth": 900,
+            "iiurlwidth": 850,
             "format": "json",
         }
-        r = requests.get("https://commons.wikimedia.org/w/api.php", params=params, headers=WIKI_HEADERS, timeout=10)
+        r = requests.get("https://commons.wikimedia.org/w/api.php", params=params, headers=WIKI_HEADERS, timeout=8)
         if r.ok:
-            pages = list(r.json().get("query", {}).get("pages", {}).values())
-            for page in pages:
+            for page in r.json().get("query", {}).get("pages", {}).values():
                 title = page.get("title", "").lower()
                 if any(b in title for b in ["map", "flag", "logo", "coat", "diagram", "chart", "portrait", ".svg", ".tif"]):
                     continue
                 infos = page.get("imageinfo", [])
-                if not infos:
-                    continue
-                info = infos[0]
-                if info.get("width", 0) >= 600 and info.get("height", 0) >= 400:
-                    url = info.get("thumburl") or info.get("url")
-                    if url:
-                        return url
+                if infos and infos[0].get("width", 0) >= 600:
+                    img_url = infos[0].get("thumburl") or infos[0].get("url")
+                    if img_url:
+                        uri = _url_to_data_uri(img_url)
+                        if uri:
+                            return uri
     except Exception:
         pass
-    return FALLBACK_PHOTOS[fallback_idx % len(FALLBACK_PHOTOS)]
+
+    try:
+        uri = _url_to_data_uri(FALLBACK_PHOTOS[fallback_idx % len(FALLBACK_PHOTOS)])
+        if uri:
+            return uri
+    except Exception:
+        pass
+
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0284c7"/><stop offset="100%" stop-color="#0f172a"/></linearGradient></defs><rect width="800" height="600" fill="url(#g)"/></svg>'
+    return "data:image/svg+xml;base64," + base64.b64encode(svg.encode("utf-8")).decode("ascii")
 
 
 def get_flag_svg(code: str) -> str:
@@ -78,8 +95,8 @@ def render_html_to_png(html_code: str, output_path: str) -> None:
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page(viewport={"width": 1080, "height": 1080}, device_scale_factor=1)
-        page.goto(f"file://{tmp_html}", wait_until="networkidle", timeout=30000)
-        page.wait_for_timeout(800)
+        page.goto(f"file://{tmp_html}", wait_until="domcontentloaded", timeout=15000)
+        page.wait_for_timeout(1800)
         page.screenshot(path=output_path, clip={"x": 0, "y": 0, "width": 1080, "height": 1080})
         browser.close()
 
@@ -91,7 +108,7 @@ def render_tours_poster(data: dict, output_path: str) -> None:
 
     cards_html = ""
     for i, t in enumerate(tours):
-        img_url = find_scenic_image_url(t.get("image_query", t.get("country", "beach resort")), i)
+        img_uri = fetch_image_data_uri(t.get("image_query", t.get("country", "beach resort")), i)
         country = html.escape(str(t.get("country", "SAYOHAT")).upper()[:15])
         price = html.escape(str(t.get("price", ""))[:15])
         op = html.escape(str(t.get("operator", ""))[:18])
@@ -99,7 +116,7 @@ def render_tours_poster(data: dict, output_path: str) -> None:
         cards_html += f"""
         <div class="card {span_cls}">
             <div class="photo-wrap">
-                <img src="{img_url}" onerror="this.src='{FALLBACK_PHOTOS[i % 5]}'" />
+                <img src="{img_uri}" />
                 <div class="op-tag">{op}</div>
             </div>
             <div class="card-footer">
@@ -111,7 +128,7 @@ def render_tours_poster(data: dict, output_path: str) -> None:
             </div>
         </div>"""
 
-    bg_sky = find_scenic_image_url("tropical ocean island aerial turquoise water", 1)
+    bg_sky = fetch_image_data_uri("tropical ocean island aerial turquoise water", 1)
     h_top = html.escape(str(data.get("headline_top", "BUGUNGI QAYNOQ")).upper())
     h_acc = html.escape(str(data.get("headline_accent", "Turlar to'plami")))
     sub = html.escape(str(data.get("subtitle", "YANGI SAYOHAT UFQLARI")).upper())
@@ -124,7 +141,7 @@ def render_tours_poster(data: dict, output_path: str) -> None:
 * {{ box-sizing: border-box; margin: 0; padding: 0; }}
 body {{
     width: 1080px; height: 1080px; overflow: hidden;
-    font-family: 'Montserrat', sans-serif;
+    font-family: 'Montserrat', 'DejaVu Sans', sans-serif;
     background: linear-gradient(180deg, #bae6fd 0%, #e0f2fe 45%, #f8fafc 100%);
     position: relative; padding: 36px 42px 26px;
     display: flex; flex-direction: column; justify-content: space-between;
@@ -158,7 +175,7 @@ body {{
 .photo-wrap img {{ width: 100%; height: 100%; object-fit: cover; }}
 .op-tag {{
     position: absolute; top: 10px; left: 10px;
-    background: rgba(15, 23, 42, 0.72); backdrop-filter: blur(6px);
+    background: rgba(15, 23, 42, 0.76);
     color: #fff; font-size: 13px; font-weight: 700; padding: 5px 11px; border-radius: 20px;
 }}
 .card-footer {{ height: 44px; display: flex; align-items: center; justify-content: space-between; padding: 4px 4px 0; }}
@@ -197,7 +214,7 @@ body {{
 
 
 def render_visa_poster(data: dict, output_path: str) -> None:
-    landmark_url = find_scenic_image_url(data.get("landmark_query", "famous world landmark sunset"), 2)
+    landmark_uri = fetch_image_data_uri(data.get("landmark_query", "famous world landmark sunset"), 2)
     flag_svg = get_flag_svg(data.get("country_code", "GLOBE"))
     country_name = html.escape(str(data.get("country_name", "XALQARO VIZA")).upper()[:34])
     headline = html.escape(str(data.get("headline", "Viza olish bo'yicha qo'llanma")))
@@ -224,12 +241,12 @@ def render_visa_poster(data: dict, output_path: str) -> None:
 * {{ box-sizing: border-box; margin: 0; padding: 0; }}
 body {{
     width: 1080px; height: 1080px; overflow: hidden;
-    font-family: 'Montserrat', sans-serif; background: #0f172a; position: relative;
+    font-family: 'Montserrat', 'DejaVu Sans', sans-serif; background: #0f172a; position: relative;
 }}
 .hero {{
     position: relative; width: 1080px; height: 530px; padding: 48px 54px;
     background: linear-gradient(105deg, rgba(11,19,38,0.96) 0%, rgba(15,23,42,0.82) 52%, rgba(15,23,42,0.28) 100%),
-                url('{landmark_url}') center/cover no-repeat;
+                url('{landmark_uri}') center/cover no-repeat;
     display: flex; flex-direction: column; justify-content: space-between;
 }}
 .top-meta {{ display: flex; align-items: center; gap: 16px; }}
