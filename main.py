@@ -10,7 +10,6 @@ import requests
 from bs4 import BeautifulSoup
 from PIL import Image, ImageDraw, ImageFont
 
-# --- ASOSIY SOZLAMALAR ---
 TELEGRAM_BOT_TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
 GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "").strip()
@@ -41,455 +40,281 @@ TOUR_CHANNELS = [
     "uzbektourismofficial", "SamarkandTourism_Official", "uzairways"
 ]
 
-# Butun so'z bo'yicha tekshiriladigan taqiqlangan atamalar ("hajmi" kabi so'zlarga tegmaydi)
 BLOCKED_REGEX = re.compile(
-    r"\b("
-    r"vakansiya\w*|ish\s+o['‘]rin\w*|ishchi\s+kerak|xodim\s+kerak|"
+    r"\b(vakansiya\w*|ish\s+o['‘]rin\w*|ishchi\s+kerak|xodim\s+kerak|"
     r"oylik\s+maosh\w*|xususiy\s+bandlik\w*|xba|mavsumiy\s+ish\w*|"
     r"eps[\s-]?topik|ishga\s+taklif|zavodga|fabrikaga|qurilishga|"
     r"issiqxonaga|fermaga|qadoqlash\w*|haydovchi\s+kerak|oshpaz\s+kerak|"
     r"ishchi\s+viza\w*|ish\s+viza\w*|ishga\s+joylash\w*|"
-    r"umra\w*|haj|xaj|hajga|xajga|ziyorat\s+tur\w*|makka\w*|madina\w*|ehrom\w*"
-    r")\b",
+    r"umra\w*|haj|xaj|hajga|xajga|ziyorat\s+tur\w*|makka\w*|madina\w*|ehrom\w*)\b",
     flags=re.IGNORECASE,
 )
 
-TEASER_ONLY_PHRASES = [
-    "faylni yuklab oling", "pdf faylda", "pastdagi faylda",
-    "qo'llanmani yuklab", "qo‘llanmani yuklab", "chek-listni yuklab",
-    "ro'yxatni yuklab", "ro‘yxatni yuklab"
-]
-
-HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
-}
-WIKI_HEADERS = {
-    "User-Agent": "YordamMarkazTravelBot/1.0 (https://t.me/yordammarkaz)"
-}
+HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0.0.0"}
+WIKI_HEADERS = {"User-Agent": "YordamMarkazBot/1.0 (https://t.me/yordammarkaz)"}
 
 
 def determine_mode() -> str:
     if POST_MODE_INPUT in ("tours", "visa"):
         return POST_MODE_INPUT
-    tashkent_hour = datetime.now(timezone(timedelta(hours=5))).hour
-    return "tours" if tashkent_hour < 12 else "visa"
+    hour = datetime.now(timezone(timedelta(hours=5))).hour
+    return "tours" if hour < 12 else "visa"
 
 
-def contains_blocked_topic(text: str) -> bool:
+def contains_blocked(text: str) -> bool:
     return bool(BLOCKED_REGEX.search(text or ""))
 
 
-def is_valid_source_post(text: str, mode: str) -> bool:
-    if contains_blocked_topic(text):
-        return False
-    lowered = text.lower()
-    if mode == "visa" and len(text) < 220 and any(p in lowered for p in TEASER_ONLY_PHRASES):
-        return False
-    return True
-
-
-def fetch_channel_posts(username: str, mode: str, hours_limit: int = 48) -> list[str]:
-    url = f"https://t.me/s/{username}"
+def fetch_channel(username: str, mode: str, hours: int = 48) -> list[str]:
     posts = []
     now_utc = datetime.now(timezone.utc)
     try:
-        resp = requests.get(url, headers=HEADERS, timeout=12)
-        if resp.status_code != 200:
+        r = requests.get(f"https://t.me/s/{username}", headers=HEADERS, timeout=12)
+        if r.status_code != 200:
             return []
-        soup = BeautifulSoup(resp.text, "html.parser")
-        wraps = soup.select(".tgme_widget_message_wrap")[-5:]
-        for w in wraps:
+        soup = BeautifulSoup(r.text, "html.parser")
+        for w in soup.select(".tgme_widget_message_wrap")[-5:]:
             has_doc = w.select_one(".tgme_widget_message_document") is not None
-            time_tag = w.select_one("time[datetime]")
-            if time_tag and time_tag.has_attr("datetime"):
+            t_tag = w.select_one("time[datetime]")
+            if t_tag and t_tag.has_attr("datetime"):
                 try:
-                    msg_dt = datetime.fromisoformat(time_tag["datetime"])
-                    if (now_utc - msg_dt).total_seconds() > hours_limit * 3600:
+                    dt = datetime.fromisoformat(t_tag["datetime"])
+                    if (now_utc - dt).total_seconds() > hours * 3600:
                         continue
                 except ValueError:
                     pass
-            text_div = w.select_one(".tgme_widget_message_text")
-            if not text_div:
+            div = w.select_one(".tgme_widget_message_text")
+            if not div:
                 continue
-            for br in text_div.find_all("br"):
+            for br in div.find_all("br"):
                 br.replace_with("\n")
-            text = re.sub(r"\n{3,}", "\n\n", text_div.get_text()).strip()
-            if has_doc and len(text) < 350:
+            txt = re.sub(r"\n{3,}", "\n\n", div.get_text()).strip()
+            if has_doc and len(txt) < 350:
                 continue
-            if len(text) >= 85 and is_valid_source_post(text, mode):
-                posts.append(f"[@{username}]: {text[:1000]}")
+            if len(txt) >= 85 and not contains_blocked(txt):
+                posts.append(f"[@{username}]: {txt[:950]}")
     except Exception:
         return []
     return posts
 
 
-def gather_telegram_news(mode: str) -> list[str]:
-    target_list = TOUR_CHANNELS if mode == "tours" else VISA_CHANNELS
-    collected = []
-    with ThreadPoolExecutor(max_workers=8) as executor:
-        futures = {executor.submit(fetch_channel_posts, ch, mode, 48): ch for ch in target_list}
-        for future in as_completed(futures):
-            collected.extend(future.result())
-
-    if len(collected) < 6:
-        with ThreadPoolExecutor(max_workers=8) as executor:
-            futures = {executor.submit(fetch_channel_posts, ch, mode, 120): ch for ch in target_list}
-            for future in as_completed(futures):
-                collected.extend(future.result())
-
-    return collected[:30]
+def gather_tg(mode: str) -> list[str]:
+    channels = TOUR_CHANNELS if mode == "tours" else VISA_CHANNELS
+    items = []
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        futs = [ex.submit(fetch_channel, c, mode, 48) for c in channels]
+        for f in as_completed(futs):
+            items.extend(f.result())
+    if len(items) < 6:
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            futs = [ex.submit(fetch_channel, c, mode, 120) for c in channels]
+            for f in as_completed(futs):
+                items.extend(f.result())
+    return items[:28]
 
 
 def load_history() -> list[str]:
     if os.path.exists(HISTORY_FILE):
         try:
             with open(HISTORY_FILE, "r", encoding="utf-8") as f:
-                data = json.load(f)
-                return data if isinstance(data, list) else []
+                d = json.load(f)
+                return d if isinstance(d, list) else []
         except Exception:
-            return []
+            pass
     return []
 
 
-def save_history(history: list[str], new_topic: str) -> None:
-    updated = ([new_topic] + history)[:30]
+def save_history(history: list[str], topic: str) -> None:
     with open(HISTORY_FILE, "w", encoding="utf-8") as f:
-        json.dump(updated, f, ensure_ascii=False, indent=2)
+        json.dump(([topic] + history)[:30], f, ensure_ascii=False, indent=2)
 
 
 def get_gemini_models() -> list[str]:
-    fallback = [
-        "models/gemini-2.5-flash",
-        "models/gemini-flash-latest",
-        "models/gemini-3-flash-preview",
-        "models/gemini-flash-lite-latest",
-    ]
+    fallback = ["models/gemini-2.5-flash", "models/gemini-flash-latest", "models/gemini-3-flash-preview"]
     try:
-        resp = requests.get(
-            f"https://generativelanguage.googleapis.com/v1beta/models?key={GEMINI_API_KEY}",
-            timeout=15,
-        )
-        if resp.ok:
-            dynamic = []
-            for m in resp.json().get("models", []):
-                name = m.get("name", "")
-                methods = m.get("supportedGenerationMethods", [])
-                if (
-                    "generateContent" in methods
-                    and ("flash" in name.lower() or "pro" in name.lower())
-                    and not any(x in name.lower() for x in ["image", "tts", "audio", "embedding", "computer"])
-                ):
-                    dynamic.append(name)
-            dynamic.sort(key=lambda n: ("lite" in n.lower(), "pro" in n.lower(), "preview" in n.lower()))
-            seen = set()
-            ordered = []
-            for m in dynamic + fallback:
-                if m not in seen:
-                    seen.add(m)
-                    ordered.append(m)
-            return ordered
+        r = requests.get(f"https://generativelanguage.googleapis.com/v1beta/models?key={GEMINI_API_KEY}", timeout=15)
+        if r.ok:
+            dyn = [
+                m["name"] for m in r.json().get("models", [])
+                if "generateContent" in m.get("supportedGenerationMethods", [])
+                and ("flash" in m["name"].lower() or "pro" in m["name"].lower())
+                and not any(x in m["name"].lower() for x in ["image", "tts", "audio", "embedding", "computer"])
+            ]
+            dyn.sort(key=lambda n: ("lite" in n.lower(), "pro" in n.lower(), "preview" in n.lower()))
+            return list(dict.fromkeys(dyn + fallback))
     except Exception:
         pass
     return fallback
 
 
-def search_google_via_gemini(mode: str) -> str:
-    tashkent_date = datetime.now(timezone(timedelta(hours=5))).strftime("%Y-%m-%d")
-
+def google_search(mode: str) -> str:
+    today = datetime.now(timezone(timedelta(hours=5))).strftime("%Y-%m-%d")
     if mode == "tours":
-        search_prompt = f"""
-Bugungi sana: {tashkent_date}.
-Google Search orqali O'zbekistondagi turoperatorlar va turagentliklarning (Fun&Sun Uzbekistan / funsun.uz, EasyBooking / easybooking.uz, Mashhur Travel, Saf Travel, Asialux Travel, Kompas Tour, Prestige Travel) oxirgi kunlardagi eng arzon dam olish va sayohat ("goryachiy") turlarini qidir.
-MUHIM: Umra va Haj paketlarini QIDIRMA va KO'RSATMA! Faqat dengiz bo'yi, ekskursiya va dam olish turlarini (Misr, Dubay, Turkiya, Tailand, Vyetnam, Maldiv, Ozarbayjon, Gruziya, Malayziya, Xitoy va h.k.) top.
-Har bir tur uchun: davlat/shahar, uchish sanasi yoki kunlar soni, mehmonxona, narxi (1 kishiga) va turagentlik nomi + telefon raqami yoki Telegram @username manzilini ko'rsat.
-"""
+        q = (f"Bugun {today}. Google Search orqali O'zbekiston turoperatorlari (Fun&Sun, EasyBooking, "
+             "Mashhur Travel, Saf Travel, Asialux, Kompas Tour) oxirgi qaynoq dam olish turlarini top "
+             "(Misr, Dubay, Turkiya, Tailand, Vyetnam, Maldiv, Ozarbayjon, Gruziya). Umra va Hajni qidirma. "
+             "Har bir tur uchun davlat, kunlar, mehmonxona, narx va agentlik telefoni/Telegramini yoz.")
     else:
-        search_prompt = f"""
-Bugungi sana: {tashkent_date}.
-Google Search orqali O'zbekiston fuqarolari uchun eng so'nggi TURISTIK va BIZNES viza hamda xalqaro sayohat yangiliklarini qidir:
-- Shengen (Yevropa), AQSH (B1/B2), Green Card (DV Lottery), Yaponiya, Braziliya, Turkiya, Buyuk Britaniya, Janubiy Koreya, Kanada vizalari yoki vizasiz rejim yangiliklari.
-- Elchixonalar, TIV, TLScontact, VFS Global rasmiy xabarlari va hujjat topshirish talablari.
-MUHIM: Ishchi vizalar, ish vakansiyalari va Umra/Haj haqida yozma.
-Topilgan eng dolzarb 1-2 ta yangilikni aniq hujjat nomlari, to'lov miqdorlari va sanalari bilan batafsil yoz.
-"""
-
-    payload = {
-        "contents": [{"parts": [{"text": search_prompt}]}],
-        "tools": [{"google_search": {}}],
-        "generationConfig": {"temperature": 0.3},
-    }
-
-    for model_name in get_gemini_models()[:3]:
-        url = f"https://generativelanguage.googleapis.com/v1beta/{model_name}:generateContent?key={GEMINI_API_KEY}"
+        q = (f"Bugun {today}. Google Search orqali O'zbekiston fuqarolari uchun oxirgi turistik va biznes viza "
+             "yangiliklarini top (Shengen, AQSH B1/B2, Green Card, Yaponiya, Braziliya, Turkiya, UK, Koreya, "
+             "vizasiz davlatlar, TLScontact, VFS Global). Kerakli hujjat nomlari va to'lovlarni batafsil yoz.")
+    payload = {"contents": [{"parts": [{"text": q}]}], "tools": [{"google_search": {}}], "generationConfig": {"temperature": 0.3}}
+    for m in get_gemini_models()[:3]:
         try:
-            resp = requests.post(url, json=payload, timeout=90)
-            if resp.ok:
-                parts = resp.json()["candidates"][0]["content"]["parts"]
-                text = "\n".join(p.get("text", "") for p in parts if "text" in p).strip()
-                if len(text) > 120 and not contains_blocked_topic(text):
-                    print("Google Search bajarildi:", model_name)
-                    return text
+            r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/{m}:generateContent?key={GEMINI_API_KEY}", json=payload, timeout=90)
+            if r.ok:
+                txt = "\n".join(p.get("text", "") for p in r.json()["candidates"][0]["content"]["parts"] if "text" in p).strip()
+                if len(txt) > 120 and not contains_blocked(txt):
+                    return txt
         except Exception:
             continue
     return ""
 
 
-def build_editorial_prompt(mode: str, tg_news: list[str], google_research: str, history: list[str], extra_warning: str = "") -> str:
-    history_text = "\n".join(f"- {h}" for h in history) if history else "Hali post chiqarilmagan."
-    tg_blob = "\n---\n".join(tg_news) if tg_news else "Telegram manbalardan qo'shimcha xabar olinmadi."
-    google_blob = google_research if google_research else "Google qidiruv natijasi bo'sh."
+def build_prompt(mode: str, tg_news: list[str], g_res: str, history: list[str], warn: str = "") -> str:
+    hist = "\n".join(f"- {h}" for h in history) if history else "Yo'q"
+    tg_txt = "\n---\n".join(tg_news) if tg_news else "Bo'sh"
+    g_txt = g_res if g_res else "Bo'sh"
 
     if mode == "tours":
-        return f"""
-Sen @yordammarkaz Telegram kanalining bosh muharririsan. Kanal faqat turizm, biznes vizalar va dam olish sayohatlari bilan shug'ullanadi.
-Hozir ERTALABKI "GORYACHIY TURLAR" posti tayyorlanmoqda.
-{extra_warning}
+        return f"""Sen @yordammarkaz kanali muharririsan. ERTALABKI "GORYACHIY TURLAR" postini tayyorla. {warn}
+QOIDALAR:
+1. Umra, Haj, ziyorat va ish vakansiyalari QAT'IYAN TAQIQLANGAN (hatto inkor shaklida ham yozma).
+2. 4 yoki 5 ta eng arzon dam olish turini tanla. Har birida: davlat, kunlar/mehmonxona, narx va turagentlik telefon raqami yoki @username manzilini ko'rsat.
+3. "post_text" uzunligi 700-900 belgi bo'lsin (910 dan oshmasin!), sof o'zbek tilida, faqat <b> va <i> teglari bilan. Kanal havolasini qo'shma.
+4. Takrorlama: {hist}
 
-VAZIFA:
-Quyidagi manbalardan BUGUNGI ENG QAYNOQ VA ARZON 4 yoki 5 TA DAM OLISH TURINI tanla (masalan: Misr, Dubay, Turkiya, Tailand, Vyetnam, Maldiv, Boku, Gruziya).
+FAQAT JSON qaytar:
+{{"topic_summary":"mavzu","headline_top":"HAFTANING QAYNOQ","headline_accent":"TURLARI","subtitle":"YANGI SAYOHAT UFQLARI",
+"tours":[{{"country":"MISR","price":"$420 dan","image_query":"Sharm el Sheikh resort Egypt"}},
+{{"country":"DUBAY","price":"$390 dan","image_query":"Burj Al Arab Dubai beach"}},
+{{"country":"TURKIYA","price":"$490 dan","image_query":"Cappadocia balloons Turkey"}},
+{{"country":"TAILAND","price":"$650 dan","image_query":"Phuket beach Thailand"}},
+{{"country":"OZARBAYJON","price":"$290 dan","image_query":"Flame Towers Baku"}}],
+"post_text":"700-900 belgilik HTML matn"}}
 
-QAT'IY QOIDALAR:
-1. Umra, Haj, ziyorat paketlari hamda ish vakansiyalari haqida umuman yozma (hatto inkor shaklida ham eslatma!).
-2. Post BITTA xabar sifatida rasm ostiga sig'ishi shart! Shuning uchun "post_text" uzunligi 700 dan 910 belgigacha bo'lsin (920 belgidan oshmasin!).
-3. Kirish so'zlarini cho'zma — darhol 4 yoki 5 ta tur ro'yxatini ixcham, lekin to'liq yoz. Har bir turda:
-   - Davlat bayrog'i emojisi va yo'nalish
-   - Kunlar soni / uchish sanasi va mehmonxona (masalan: 7 kun, 4★ AI)
-   - Narxi (1 kishi uchun)
-   - Qaysi turagentlik taklifi ekani va bog'lanish uchun telefon raqami yoki Telegram @username manzili (manbada bo'lsa, albatta yoz!).
-4. Avval chiqqan mavzularni takrorlama:
-{history_text}
-5. Sof o'zbek tilida (lotin alifbosida), faqat Telegram HTML teglari (<b>, <i>) bilan yoz. Oxiriga kanal havolasini qo'shma.
-
-Javobni FAQAT quyidagi JSON formatida qaytar:
-{{
-  "topic_summary": "Qisqa mavzu nomi",
-  "headline_top": "HAFTANING QAYNOQ",
-  "headline_accent": "TURLARI",
-  "subtitle": "YANGI SAYOHAT UFQLARI",
-  "tours": [
-    {{"country": "MISR", "price": "$420 dan", "image_query": "Sharm el Sheikh beach resort Red Sea Egypt"}},
-    {{"country": "DUBAY", "price": "$390 dan", "image_query": "Burj Al Arab Dubai skyline beach"}},
-    {{"country": "TURKIYA", "price": "$490 dan", "image_query": "Cappadocia hot air balloons Turkey"}},
-    {{"country": "TAILAND", "price": "$650 dan", "image_query": "Phuket tropical beach Thailand boats"}},
-    {{"country": "OZARBAYJON", "price": "$290 dan", "image_query": "Flame Towers Baku Azerbaijan skyline"}}
-  ],
-  "post_text": "Telegram rasm ostida chiqadigan 700-910 belgilik tayyor HTML matn"
-}}
-
-GOOGLE QIDIRUV NATIJALARI:
-{google_blob}
-
-TELEGRAM SAYOHAT KANALLARI XABARLARI:
-{tg_blob}
-"""
+GOOGLE: {g_txt}
+TELEGRAM: {tg_txt}"""
     else:
-        return f"""
-Sen @yordammarkaz Telegram kanalining bosh muharririsan. Kanal faqat TURISTIK va BIZNES vizalar hamda xalqaro sayohat qoidalari bo'yicha ekspert ma'lumot beradi.
-Hozir TUSHLIK VAQTIDAGI VIZA YANGILIGI / QO'LLANMASI tayyorlanmoqda.
-{extra_warning}
+        return f"""Sen @yordammarkaz kanali muharririsan. Kanal faqat TURISTIK va BIZNES vizalar bo'yicha ekspert ma'lumot beradi. {warn}
+QOIDALAR:
+1. Ish vakansiyalari, ishchi vizalari, Umra yoki Haj haqida umuman yozma (hatto inkor shaklida ham bu so'zlarni ishlatma!).
+2. CHALA GAP YOZMA! Tanlangan viza bo'yicha kerakli HUJJATLARNING ANIQ NOMLARI, to'lov miqdori, qayerga topshirilishi va muhim shartlarini to'liq sanab o't.
+3. "post_text" uzunligi 750-910 belgi bo'lsin (920 dan oshmasin!), sof o'zbek tilida, faqat <b> va <i> teglari bilan. Kanal havolasini qo'shma.
+4. "country_code" (USA, EU, UK, JAPAN, BRAZIL, TURKEY, KOREA, CANADA, UAE yoki GLOBE) va "landmark_query" (inglizcha obida nomi) ni aniq yoz.
+5. Takrorlama: {hist}
 
-VAZIFA:
-Quyidagi manbalardan o'zbekistonlik sayohatchilar uchun ENG DOLZARB 1 TA VIZA MAVZUSINI tanla (masalan: Shengen, AQSH B1/B2, Green Card, Yaponiya, Braziliya, Turkiya, Buyuk Britaniya, Janubiy Koreya yoki vizasiz rejim).
+FAQAT JSON qaytar:
+{{"topic_summary":"mavzu","badge":"TURISTIK VA BIZNES VIZA","country_name":"AQSH • B1/B2 VIZA","country_code":"USA",
+"landmark_query":"Statue of Liberty New York","headline":"Qisqa sarlavha (6 so'zgacha)",
+"cards":[{{"title":"1-qadam","detail":"Aniq fakt (8 so'zgacha)"}},{{"title":"2-qadam","detail":"Aniq fakt"}},{{"title":"3-qadam","detail":"Aniq fakt"}}],
+"post_text":"750-910 belgilik batafsil HTML matn"}}
 
-QAT'IY QOIDALAR:
-1. Ish vakansiyalari, ishchi vizalari, Umra yoki Haj mavzulari haqida umuman yozma (hatto inkor shaklida ham bu so'zlarni ishlatma!).
-2. CHALA GAP YOZMA! Masalan, "hujjat yig'ish kerak" deb umumiy gap yozmasdan, o'sha viza uchun kerakli HUJJATLARNING ANIQ NOMLARI, to'lov miqdori, qayerga topshirilishi va muhim shartlarini aniq sanab o't.
-3. Post BITTA xabar sifatida rasm ostiga sig'ishi kerak! Shuning uchun "post_text" uzunligi 750 dan 920 belgigacha bo'lsin (930 belgidan oshmasin!). Ortiqcha kirish gaplarsiz, darhol aniq faktlar va ro'yxat bilan yoz.
-4. Tanlangan davlat uchun "country_code" (masalan: USA, EU, UK, JAPAN, BRAZIL, TURKEY, KOREA, CANADA, UAE, CHINA, EGYPT yoki GLOBE) va "landmark_query" (o'sha davlatning mashhur ramziy obidasi ingliz tilida) maydonlarini aniq to'ldir.
-5. Avval yoritilgan mavzularni takrorlama:
-{history_text}
-6. Sof o'zbek tilida (lotin alifbosida), faqat Telegram HTML teglari (<b>, <i>) bilan yoz. Oxiriga kanal havolasini qo'shma.
-
-Javobni FAQAT quyidagi JSON formatida qaytar:
-{{
-  "topic_summary": "Qisqa mavzu nomi",
-  "badge": "TURISTIK VA BIZNES VIZA",
-  "country_name": "AQSH • B1/B2 VIZA",
-  "country_code": "USA",
-  "landmark_query": "Statue of Liberty New York skyline",
-  "headline": "Infografika uchun qisqa sarlavha (ko'pi bilan 6 ta so'z)",
-  "cards": [
-    {{"title": "1-qadam sarlavhasi", "detail": "Qisqa aniq fakt (ko'pi bilan 8 ta so'z)"}},
-    {{"title": "2-qadam sarlavhasi", "detail": "Qisqa aniq fakt (ko'pi bilan 8 ta so'z)"}},
-    {{"title": "3-qadam sarlavhasi", "detail": "Qisqa aniq fakt (ko'pi bilan 8 ta so'z)"}}
-  ],
-  "post_text": "Telegram rasm ostida chiqadigan 750-920 belgilik batafsil HTML matn"
-}}
-
-GOOGLE QIDIRUV NATIJALARI:
-{google_blob}
-
-TELEGRAM VIZA KANALLARI XABARLARI:
-{tg_blob}
-"""
+GOOGLE: {g_txt}
+TELEGRAM: {tg_txt}"""
 
 
-def parse_json_response(raw_text: str) -> dict:
-    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text.strip())
-    start = cleaned.find("{")
-    end = cleaned.rfind("}")
-    if start != -1 and end != -1:
-        cleaned = cleaned[start : end + 1]
-    return json.loads(cleaned)
+def parse_json(raw: str) -> dict:
+    s = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw.strip())
+    a, b = s.find("{"), s.rfind("}")
+    return json.loads(s[a:b + 1] if a != -1 and b != -1 else s)
 
 
 def call_gemini(prompt: str) -> dict:
-    payload = {
-        "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {"temperature": 0.35, "responseMimeType": "application/json"},
-    }
-    last_error = None
-    for model_name in get_gemini_models():
-        url = f"https://generativelanguage.googleapis.com/v1beta/{model_name}:generateContent?key={GEMINI_API_KEY}"
+    payload = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.35, "responseMimeType": "application/json"}}
+    err = None
+    for m in get_gemini_models():
         try:
-            resp = requests.post(url, json=payload, timeout=120)
-        except Exception as e:
-            last_error = f"{model_name}: {e}"
-            continue
-        if resp.status_code in (400, 404, 429, 500, 503):
-            last_error = f"{model_name}: {resp.status_code} - {resp.text[:200]}"
-            continue
-        resp.raise_for_status()
-        print("Asosiy AI ishladi (Gemini):", model_name)
-        raw_text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
-        return parse_json_response(raw_text)
-    raise RuntimeError(f"Gemini xatolik berdi: {last_error}")
-
-
-def call_groq_fallback(prompt: str) -> dict:
-    if not GROQ_API_KEY:
-        raise RuntimeError("GROQ_API_KEY kiritilmagan.")
-    groq_models = ["llama-3.3-70b-versatile", "openai/gpt-oss-120b", "qwen/qwen3-32b"]
-    headers = {"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"}
-    last_error = None
-    for model in groq_models:
-        payload = {
-            "model": model,
-            "messages": [
-                {"role": "system", "content": "Sen professional o'zbek tilidagi sayohat va viza muharririsan. Javobni faqat JSON formatida qaytar."},
-                {"role": "user", "content": prompt},
-            ],
-            "temperature": 0.35,
-            "response_format": {"type": "json_object"},
-        }
-        try:
-            resp = requests.post("https://api.groq.com/openai/v1/chat/completions", headers=headers, json=payload, timeout=90)
-            if not resp.ok:
-                last_error = f"{model}: {resp.status_code} - {resp.text[:200]}"
+            r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/{m}:generateContent?key={GEMINI_API_KEY}", json=payload, timeout=120)
+            if r.status_code in (400, 404, 429, 500, 503):
+                err = f"{m}: {r.status_code}"
                 continue
-            print("Zaxira AI ishladi (Groq):", model)
-            raw_text = resp.json()["choices"][0]["message"]["content"]
-            return parse_json_response(raw_text)
+            r.raise_for_status()
+            print("Gemini ishladi:", m)
+            return parse_json(r.json()["candidates"][0]["content"]["parts"][0]["text"])
         except Exception as e:
-            last_error = f"{model}: {e}"
-            continue
-    raise RuntimeError(f"Groq zaxira AI ham xatolik berdi: {last_error}")
+            err = f"{m}: {e}"
+    raise RuntimeError(f"Gemini xatosi: {err}")
+
+
+def call_groq(prompt: str) -> dict:
+    if not GROQ_API_KEY:
+        raise RuntimeError("GROQ_API_KEY yo'q.")
+    headers = {"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"}
+    err = None
+    for m in ["llama-3.3-70b-versatile", "openai/gpt-oss-120b", "qwen/qwen3-32b"]:
+        payload = {"model": m, "messages": [{"role": "user", "content": prompt}], "temperature": 0.35, "response_format": {"type": "json_object"}}
+        try:
+            r = requests.post("https://api.groq.com/openai/v1/chat/completions", headers=headers, json=payload, timeout=90)
+            if r.ok:
+                print("Groq zaxira ishladi:", m)
+                return parse_json(r.json()["choices"][0]["message"]["content"])
+            err = f"{m}: {r.status_code}"
+        except Exception as e:
+            err = f"{m}: {e}"
+    raise RuntimeError(f"Groq xatosi: {err}")
 
 
 def load_font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
-    candidates = (
-        ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"]
-        if bold
-        else ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"]
-    )
-    for path in candidates:
-        if os.path.exists(path):
-            return ImageFont.truetype(path, size)
+    paths = ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"] if bold else ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"]
+    for p in paths:
+        if os.path.exists(p):
+            return ImageFont.truetype(p, size)
     return ImageFont.load_default()
 
 
-def fetch_destination_photo(query: str, width: int, height: int, seed: int = 0) -> Image.Image:
+def fetch_photo(query: str, w: int, h: int, seed: int = 0) -> Image.Image:
     try:
-        params = {
-            "action": "query",
-            "generator": "search",
-            "gsrsearch": f"filetype:bitmap {query}",
-            "gsrnamespace": 6,
-            "gsrlimit": 6,
-            "prop": "imageinfo",
-            "iiprop": "url|size",
-            "iiurlwidth": 800,
-            "format": "json",
-        }
-        resp = requests.get("https://commons.wikimedia.org/w/api.php", params=params, headers=WIKI_HEADERS, timeout=12)
-        if resp.ok:
-            pages = resp.json().get("query", {}).get("pages", {})
-            for page in pages.values():
-                title = page.get("title", "").lower()
-                if any(bad in title for bad in ["map", "flag", "logo", "coat_of_arms", "diagram", "chart", ".svg"]):
+        params = {"action": "query", "generator": "search", "gsrsearch": f"filetype:bitmap {query}", "gsrnamespace": 6,
+                  "gsrlimit": 5, "prop": "imageinfo", "iiprop": "url", "iiurlwidth": 800, "format": "json"}
+        r = requests.get("https://commons.wikimedia.org/w/api.php", params=params, headers=WIKI_HEADERS, timeout=12)
+        if r.ok:
+            for page in r.json().get("query", {}).get("pages", {}).values():
+                if any(k in page.get("title", "").lower() for k in ["map", "flag", "logo", "coat", ".svg"]):
                     continue
                 infos = page.get("imageinfo", [])
-                if not infos:
-                    continue
-                img_url = infos[0].get("thumburl") or infos[0].get("url")
-                if not img_url:
-                    continue
-                img_resp = requests.get(img_url, headers=WIKI_HEADERS, timeout=12)
-                if img_resp.ok:
-                    pil_img = Image.open(io.BytesIO(img_resp.content)).convert("RGB")
-                    src_w, src_h = pil_img.size
-                    target_ratio = width / height
-                    src_ratio = src_w / src_h
-                    if src_ratio > target_ratio:
-                        new_w = int(src_h * target_ratio)
-                        left = (src_w - new_w) // 2
-                        pil_img = pil_img.crop((left, 0, left + new_w, src_h))
-                    else:
-                        new_h = int(src_w / target_ratio)
-                        top = (src_h - new_h) // 2
-                        pil_img = pil_img.crop((0, top, src_w, top + new_h))
-                    return pil_img.resize((width, height), Image.Resampling.LANCZOS)
+                if infos:
+                    ir = requests.get(infos[0].get("thumburl") or infos[0].get("url"), headers=WIKI_HEADERS, timeout=12)
+                    if ir.ok:
+                        im = Image.open(io.BytesIO(ir.content)).convert("RGB")
+                        sw, sh = im.size
+                        if sw / sh > w / h:
+                            nw = int(sh * w / h)
+                            im = im.crop(((sw - nw) // 2, 0, (sw + nw) // 2, sh))
+                        else:
+                            nh = int(sw * h / w)
+                            im = im.crop((0, (sh - nh) // 2, sw, (sh + nh) // 2))
+                        return im.resize((w, h), Image.Resampling.LANCZOS)
     except Exception:
         pass
-
-    palettes = [
-        ((14, 116, 144), (56, 189, 248), (253, 224, 71)),
-        ((194, 65, 12), (251, 146, 60), (254, 240, 138)),
-        ((29, 78, 216), (96, 165, 250), (224, 242, 254)),
-        ((15, 118, 110), (45, 212, 191), (204, 251, 241)),
-        ((109, 40, 217), (167, 139, 250), (253, 186, 116)),
-    ]
-    c1, c2, sun = palettes[seed % len(palettes)]
-    fallback = Image.new("RGB", (width, height), c1)
-    d = ImageDraw.Draw(fallback)
-    for y in range(height):
-        r_ratio = y / height
-        r = int(c1[0] + (c2[0] - c1[0]) * r_ratio)
-        g = int(c1[1] + (c2[1] - c1[1]) * r_ratio)
-        b = int(c1[2] + (c2[2] - c1[2]) * r_ratio)
-        d.line([(0, y), (width, y)], fill=(r, g, b))
-    d.ellipse((width // 2 - 45, height // 3 - 45, width // 2 + 45, height // 3 + 45), fill=sun)
-    d.polygon([(0, height), (0, int(height * 0.72)), (int(width * 0.45), int(height * 0.58)), (width, int(height * 0.75)), (width, height)], fill=(15, 23, 42))
-    return fallback
+    cols = [((14, 116, 144), (56, 189, 248)), ((194, 65, 12), (251, 146, 60)), ((29, 78, 216), (96, 165, 250))]
+    c1, c2 = cols[seed % len(cols)]
+    fb = Image.new("RGB", (w, h), c1)
+    d = ImageDraw.Draw(fb)
+    for y in range(h):
+        t = y / h
+        d.line([(0, y), (w, y)], fill=(int(c1[0] + (c2[0] - c1[0]) * t), int(c1[1] + (c2[1] - c1[1]) * t), int(c1[2] + (c2[2] - c1[2]) * t)))
+    return fb
 
 
-def round_corners(im: Image.Image, radius: int) -> Image.Image:
+def round_corners(im: Image.Image, r: int) -> Image.Image:
     mask = Image.new("L", im.size, 0)
-    draw = ImageDraw.Draw(mask)
-    draw.rounded_rectangle([(0, 0), im.size], radius=radius, fill=255)
+    ImageDraw.Draw(mask).rounded_rectangle([(0, 0), im.size], radius=r, fill=255)
     out = im.convert("RGBA")
     out.putalpha(mask)
     return out
 
 
-def draw_pin_icon(draw: ImageDraw.ImageDraw, cx: int, cy: int, color=(239, 68, 68)):
-    draw.ellipse((cx - 9, cy - 12, cx + 9, cy + 6), fill=color)
-    draw.polygon([(cx - 8, cy + 1), (cx + 8, cy + 1), (cx, cy + 14)], fill=color)
-    draw.ellipse((cx - 3, cy - 6, cx + 3, cy), fill=(255, 255, 255))
-
-
-def draw_country_flag(canvas: Image.Image, code: str, x: int, y: int, w: int = 64, h: int = 44):
-    flag = Image.new("RGB", (w, h), (255, 255, 255))
-    d = ImageDraw.Draw(flag)
+def draw_flag(canvas: Image.Image, code: str, x: int, y: int, w: int = 68, h: int = 46):
+    fl = Image.new("RGB", (w, h), (255, 255, 255))
+    d = ImageDraw.Draw(fl)
     c = (code or "").upper()
     cx, cy = w // 2, h // 2
-
     if "USA" in c or "AQSH" in c:
-        for i in range(7):
-            if i % 2 == 0:
-                d.rectangle([0, i * h // 7, w, (i + 1) * h // 7], fill=(220, 38, 38))
+        for i in range(0, 7, 2):
+            d.rectangle([0, i * h // 7, w, (i + 1) * h // 7], fill=(220, 38, 38))
         d.rectangle([0, 0, int(w * 0.46), int(h * 0.56)], fill=(30, 58, 138))
-    elif "EU" in c or "SHENGEN" in c or "YEVROPA" in c:
+    elif "EU" in c or "SHENGEN" in c:
         d.rectangle([0, 0, w, h], fill=(29, 78, 216))
         d.ellipse([cx - 12, cy - 12, cx + 12, cy + 12], outline=(250, 204, 21), width=3)
     elif "JAPAN" in c or "YAPON" in c:
@@ -498,14 +323,6 @@ def draw_country_flag(canvas: Image.Image, code: str, x: int, y: int, w: int = 6
         d.rectangle([0, 0, w, h], fill=(225, 29, 72))
         d.ellipse([14, 10, 36, 34], fill=(255, 255, 255))
         d.ellipse([19, 12, 38, 32], fill=(225, 29, 72))
-    elif "UK" in c or "BRIT" in c or "ANGL" in c:
-        d.rectangle([0, 0, w, h], fill=(30, 58, 138))
-        d.line([(0, 0), (w, h)], fill=(255, 255, 255), width=6)
-        d.line([(w, 0), (0, h)], fill=(255, 255, 255), width=6)
-        d.rectangle([cx - 5, 0, cx + 5, h], fill=(255, 255, 255))
-        d.rectangle([0, cy - 5, w, cy + 5], fill=(255, 255, 255))
-        d.rectangle([cx - 3, 0, cx + 3, h], fill=(220, 38, 38))
-        d.rectangle([0, cy - 3, w, cy + 3], fill=(220, 38, 38))
     elif "BRAZ" in c:
         d.rectangle([0, 0, w, h], fill=(22, 163, 74))
         d.polygon([(cx, 5), (w - 6, cy), (cx, h - 5), (6, cy)], fill=(250, 204, 21))
@@ -513,178 +330,171 @@ def draw_country_flag(canvas: Image.Image, code: str, x: int, y: int, w: int = 6
     elif "KOREA" in c or "KOREYA" in c:
         d.ellipse([cx - 11, cy - 11, cx + 11, cy + 11], fill=(220, 38, 38))
         d.pieslice([cx - 11, cy - 11, cx + 11, cy + 11], 0, 180, fill=(29, 78, 216))
-    elif "CANAD" in c or "KANAD" in c:
-        d.rectangle([0, 0, w // 4, h], fill=(220, 38, 38))
-        d.rectangle([w - w // 4, 0, w, h], fill=(220, 38, 38))
-        d.ellipse([cx - 8, cy - 8, cx + 8, cy + 8], fill=(220, 38, 38))
-    elif "UAE" in c or "BAA" in c or "DUBAY" in c:
-        d.rectangle([0, 0, w, h // 3], fill=(22, 163, 74))
-        d.rectangle([0, 2 * h // 3, w, h], fill=(15, 23, 42))
-        d.rectangle([0, 0, w // 4, h], fill=(220, 38, 38))
     else:
         d.rectangle([0, 0, w, h], fill=(14, 116, 144))
         d.ellipse([cx - 13, cy - 13, cx + 13, cy + 13], outline=(255, 255, 255), width=2)
-        d.line([(cx - 13, cy), (cx + 13, cy)], fill=(255, 255, 255), width=2)
-        d.line([(cx, cy - 13), (cx, cy + 13)], fill=(255, 255, 255), width=2)
-
-    rounded = round_corners(flag, 8)
-    canvas.paste(rounded, (x, y), rounded)
+    rc = round_corners(fl, 8)
+    canvas.paste(rc, (x, y), rc)
 
 
-def create_tours_poster(data: dict, output_path: str) -> None:
+def make_tours_poster(data: dict, path: str) -> None:
     W, H = 1080, 1080
-    canvas = Image.new("RGBA", (W, H), (235, 246, 255, 255))
-    draw = ImageDraw.Draw(canvas)
-
+    cv = Image.new("RGBA", (W, H), (225, 242, 254, 255))
+    d = ImageDraw.Draw(cv)
     for y in range(H):
-        ratio = y / H
-        r = int(175 + (242 - 175) * ratio)
-        g = int(224 + (249 - 224) * ratio)
-        b = int(252 + (255 - 252) * ratio)
-        draw.line([(0, y), (W, y)], fill=(r, g, b, 255))
+        t = y / H
+        d.line([(0, y), (W, y)], fill=(int(175 + 67 * t), int(224 + 25 * t), 255, 255))
 
-    overlay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    od = ImageDraw.Draw(overlay)
-    od.ellipse((780, -80, 1140, 280), fill=(255, 255, 255, 110))
-    od.arc((680, 50, 980, 260), start=190, end=330, fill=(14, 116, 144, 150), width=4)
-    od.polygon([(920, 75), (975, 58), (955, 112), (945, 92)], fill=(12, 74, 110, 230))
-    canvas = Image.alpha_composite(canvas, overlay)
-    draw = ImageDraw.Draw(canvas)
+    f1, f2, f3 = load_font(54, True), load_font(58, True), load_font(22, True)
+    fc, fp, ff = load_font(25, True), load_font(21, True), load_font(25, True)
 
-    f_top = load_font(56, bold=True)
-    f_acc = load_font(60, bold=True)
-    f_sub = load_font(22, bold=True)
-    f_card_country = load_font(26, bold=True)
-    f_price = load_font(22, bold=True)
-    f_footer = load_font(26, bold=True)
-    f_date = load_font(22, bold=False)
-
-    h_top = data.get("headline_top", "HAFTANING QAYNOQ").upper()
-    h_acc = data.get("headline_accent", "TURLARI").upper()
+    t1 = data.get("headline_top", "HAFTANING QAYNOQ").upper()
+    t2 = data.get("headline_accent", "TURLARI").upper()
     sub = data.get("subtitle", "YANGI SAYOHAT UFQLARI").upper()
 
-    tb1 = draw.textbbox((0, 0), h_top, font=f_top)
-    draw.text(((W - (tb1[2] - tb1[0])) // 2, 48), h_top, font=f_top, fill=(12, 52, 88))
+    d.text(((W - d.textbbox((0, 0), t1, font=f1)[2]) // 2, 46), t1, font=f1, fill=(12, 52, 88))
+    d.text(((W - d.textbbox((0, 0), t2, font=f2)[2]) // 2, 110), t2, font=f2, fill=(234, 88, 12))
+    d.text(((W - d.textbbox((0, 0), sub, font=f3)[2]) // 2, 184), sub, font=f3, fill=(12, 74, 110))
 
-    tb2 = draw.textbbox((0, 0), h_acc, font=f_acc)
-    draw.text(((W - (tb2[2] - tb2[0])) // 2, 112), h_acc, font=f_acc, fill=(234, 88, 12))
+    tours = data.get("tours", [])[:5] or [{"country": "SAYOHAT", "price": "Qulay narx", "image_query": "beach resort"}]
+    rows = [tours[:3], tours[3:5]] if len(tours) == 5 else ([tours[:2], tours[2:4]] if len(tours) == 4 else [tours])
+    margin, gap, top, bot = 48, 22, 232, 985
+    rh = (bot - top - gap * (len(rows) - 1)) // len(rows)
 
-    sb = draw.textbbox((0, 0), sub, font=f_sub)
-    sw = sb[2] - sb[0]
-    sx = (W - sw) // 2
-    draw.line([(sx - 70, 198), (sx - 18, 198)], fill=(12, 74, 110), width=3)
-    draw.text((sx, 185), sub, font=f_sub, fill=(12, 74, 110))
-    draw.line([(sx + sw + 18, 198), (sx + sw + 70, 198)], fill=(12, 74, 110), width=3)
+    idx = 0
+    for ri, r_items in enumerate(rows):
+        cw = (W - 2 * margin - gap * (len(r_items) - 1)) // len(r_items)
+        cy = top + ri * (rh + gap)
+        for ci, item in enumerate(r_items):
+            cx = margin + ci * (cw + gap)
+            d.rounded_rectangle([cx, cy, cx + cw, cy + rh], radius=24, fill=(255, 255, 255, 255))
+            pw, ph = cw - 24, rh - 86
+            ph_im = round_corners(fetch_photo(item.get("image_query", item.get("country", "travel")), pw, ph, idx), 16)
+            cv.paste(ph_im, (cx + 12, cy + 12), ph_im)
+            d = ImageDraw.Draw(cv)
 
-    tours = data.get("tours", [])[:5]
-    if not tours:
-        tours = [{"country": "SAYOHAT", "price": "Qulay narx", "image_query": "tropical beach resort"}]
+            by = cy + 24 + ph
+            d.ellipse((cx + 20, by + 5, cx + 36, by + 21), fill=(234, 88, 12))
+            d.text((cx + 44, by + 2), item.get("country", "TUR").upper()[:13], font=fc, fill=(15, 23, 42))
+            pr = item.get("price", "")[:14]
+            if pr:
+                pw_b = d.textbbox((0, 0), pr, font=fp)[2] + 20
+                px = cx + cw - 12 - pw_b
+                d.rounded_rectangle([px, by, px + pw_b, by + 32], radius=16, fill=(14, 116, 144))
+                d.text((px + 10, by + 4), pr, font=fp, fill=(255, 255, 255))
+            idx += 1
 
-    margin = 48
-    gap = 22
-    grid_top = 235
-    grid_bottom = 985
-
-    if len(tours) == 5:
-        rows = [tours[:3], tours[3:5]]
-    elif len(tours) == 4:
-        rows = [tours[:2], tours[2:4]]
-    else:
-        rows = [tours]
-
-    row_count = len(rows)
-    row_h = (grid_bottom - grid_top - gap * (row_count - 1)) // row_count
-    card_idx = 0
-
-    for r_i, row_items in enumerate(rows):
-        cols = len(row_items)
-        card_w = (W - 2 * margin - gap * (cols - 1)) // cols
-        cy = grid_top + r_i * (row_h + gap)
-
-        for c_i, item in enumerate(row_items):
-            cx = margin + c_i * (card_w + gap)
-            draw.rounded_rectangle([cx + 4, cy + 6, cx + card_w + 4, cy + row_h + 6], radius=24, fill=(148, 163, 184, 70))
-            draw.rounded_rectangle([cx, cy, cx + card_w, cy + row_h], radius=24, fill=(255, 255, 255, 255))
-
-            pad = 12
-            footer_bar_h = 64
-            photo_w = card_w - 2 * pad
-            photo_h = row_h - 2 * pad - footer_bar_h
-
-            photo = fetch_destination_photo(item.get("image_query", item.get("country", "travel")), photo_w, photo_h, seed=card_idx)
-            rounded_photo = round_corners(photo, 16)
-            canvas.paste(rounded_photo, (cx + pad, cy + pad), rounded_photo)
-            draw = ImageDraw.Draw(canvas)
-
-            bar_y = cy + pad + photo_h + 14
-            draw_pin_icon(draw, cx + pad + 14, bar_y + 16, color=(234, 88, 12))
-
-            country_label = item.get("country", "TUR").upper()[:14]
-            draw.text((cx + pad + 32, bar_y + 3), country_label, font=f_card_country, fill=(15, 23, 42))
-
-            price_txt = item.get("price", "")[:14]
-            if price_txt:
-                pb = draw.textbbox((0, 0), price_txt, font=f_price)
-                pw = (pb[2] - pb[0]) + 22
-                px = cx + card_w - pad - pw
-                draw.rounded_rectangle([px, bar_y, px + pw, bar_y + 34], radius=17, fill=(14, 116, 144))
-                draw.text((px + 11, bar_y + 5), price_txt, font=f_price, fill=(255, 255, 255))
-
-            card_idx += 1
-
-    tashkent_date = datetime.now(timezone(timedelta(hours=5))).strftime("%d.%m.%Y")
-    draw.text((margin, 1012), "@yordammarkaz  •  Goryachiy turlar to'plami", font=f_footer, fill=(12, 52, 88))
-    db = draw.textbbox((0, 0), tashkent_date, font=f_date)
-    draw.text((W - margin - (db[2] - db[0]), 1016), tashkent_date, font=f_date, fill=(71, 85, 105))
-
-    canvas.convert("RGB").save(output_path, "PNG", optimize=True)
+    dt_s = datetime.now(timezone(timedelta(hours=5))).strftime("%d.%m.%Y")
+    d.text((margin, 1012), f"@yordammarkaz  •  Goryachiy turlar  •  {dt_s}", font=ff, fill=(12, 52, 88))
+    cv.convert("RGB").save(path, "PNG", optimize=True)
 
 
-def create_visa_poster(data: dict, output_path: str) -> None:
+def make_visa_poster(data: dict, path: str) -> None:
     W, H = 1080, 1080
-    canvas = Image.new("RGBA", (W, H), (15, 23, 42, 255))
-
-    landmark_q = data.get("landmark_query", "famous world landmark travel")
-    hero_photo = fetch_destination_photo(landmark_q, 680, 560, seed=2)
-    hero_rgba = hero_photo.convert("RGBA")
-
-    alpha_mask = Image.new("L", (680, 560), 255)
-    md = ImageDraw.Draw(alpha_mask)
+    cv = Image.new("RGBA", (W, H), (15, 23, 42, 255))
+    hero = fetch_photo(data.get("landmark_query", "world landmark"), 680, 560, 2).convert("RGBA")
+    mask = Image.new("L", (680, 560), 255)
+    md = ImageDraw.Draw(mask)
     for x in range(680):
-        val = int(255 * min(1.0, max(0.0, (x - 40) / 360)))
-        md.line([(x, 0), (x, 560)], fill=val)
-    hero_rgba.putalpha(alpha_mask)
-    canvas.paste(hero_rgba, (400, 0), hero_rgba)
+        md.line([(x, 0), (x, 560)], fill=int(255 * min(1.0, max(0.0, (x - 40) / 360))))
+    hero.putalpha(mask)
+    cv.paste(hero, (400, 0), hero)
 
-    draw = ImageDraw.Draw(canvas)
-    draw.rounded_rectangle([0, 470, W, H], radius=36, fill=(241, 245, 249, 255))
-
+    d = ImageDraw.Draw(cv)
+    d.rounded_rectangle([0, 470, W, H], radius=36, fill=(241, 245, 249, 255))
     margin = 60
-    draw_country_flag(canvas, data.get("country_code", "GLOBE"), margin, 58, w=68, h=46)
-    draw = ImageDraw.Draw(canvas)
+    draw_flag(cv, data.get("country_code", "GLOBE"), margin, 58)
+    d = ImageDraw.Draw(cv)
 
-    f_country = load_font(26, bold=True)
-    f_badge = load_font(22, bold=True)
-    f_title = load_font(48, bold=True)
-    f_card_num = load_font(26, bold=True)
-    f_card_title = load_font(28, bold=True)
-    f_card_desc = load_font(24, bold=False)
-    f_brand = load_font(28, bold=True)
-    f_sub = load_font(22, bold=False)
+    fc, fb, ft = load_font(26, True), load_font(22, True), load_font(46, True)
+    fn, fct, fcd, fbr = load_font(26, True), load_font(27, True), load_font(23, False), load_font(26, True)
 
-    country_name = data.get("country_name", "XALQARO VIZA YANGILIGI").upper()[:32]
-    draw.text((margin + 84, 67), country_name, font=f_country, fill=(250, 204, 21))
-
-    headline = data.get("headline", "Viza olish bo'yicha muhim qo'llanma")
-    wrapped_h = textwrap.wrap(headline, width=22)[:3]
+    d.text((margin + 84, 67), data.get("country_name", "VIZA YANGILIGI").upper()[:32], font=fc, fill=(250, 204, 21))
     hy = 135
-    for line in wrapped_h:
-        draw.text((margin + 2, hy + 2), line, font=f_title, fill=(10, 15, 30))
-        draw.text((margin, hy), line, font=f_title, fill=(255, 255, 255))
-        hy += 62
+    for line in textwrap.wrap(data.get("headline", "Viza qo'llanmasi"), width=22)[:3]:
+        d.text((margin, hy), line, font=ft, fill=(255, 255, 255))
+        hy += 60
 
-    badge_txt = data.get("badge", "TURISTIK VA BIZNES VIZA").upper()[:28]
-    bb = draw.textbbox((0, 0), badge_txt, font=f_badge)
-    bw = (bb[2] - bb[0]) + 40
-    draw.rounded_rectangle([margin, 365, margin + bw, 413], radius=24, fill=(14, 165, 233))
-    draw.text((margin + 20, 376), badge_txt, font=f_badge, fill=(255, 255, 2
+    b_txt = data.get("badge", "TURISTIK VA BIZNES VIZA").upper()[:28]
+    bw = d.textbbox((0, 0), b_txt, font=fb)[2] + 40
+    d.rounded_rectangle([margin, 365, margin + bw, 413], radius=24, fill=(14, 165, 233))
+    d.text((margin + 20, 376), b_txt, font=fb, fill=(255, 255, 255))
+
+    cards = data.get("cards", [])[:3]
+    gap = 22
+    cw = (W - 2 * margin - 2 * gap) // 3
+    for i, c in enumerate(cards):
+        cx = margin + i * (cw + gap)
+        d.rounded_rectangle([cx, 515, cx + cw, 945], radius=24, fill=(255, 255, 255, 255))
+        d.rounded_rectangle([cx + 24, 541, cx + 76, 593], radius=16, fill=(15, 23, 42))
+        d.text((cx + 35, 552), f"0{i + 1}", font=fn, fill=(56, 189, 248))
+        ty = 616
+        for tl in textwrap.wrap(c.get("title", "Talab"), width=16)[:2]:
+            d.text((cx + 24, ty), tl, font=fct, fill=(15, 23, 42))
+            ty += 35
+        d.line([(cx + 24, ty + 8), (cx + 84, ty + 8)], fill=(14, 165, 233), width=4)
+        dy = ty + 24
+        for dl in textwrap.wrap(c.get("detail", ""), width=20)[:4]:
+            d.text((cx + 24, dy), dl, font=fcd, fill=(71, 85, 105))
+            dy += 31
+
+    dt_s = datetime.now(timezone(timedelta(hours=5))).strftime("%d.%m.%Y")
+    d.text((margin, 995), f"@yordammarkaz  •  Turizm va biznes viza markazi  •  {dt_s}", font=fbr, fill=(15, 23, 42))
+    cv.convert("RGB").save(path, "PNG", optimize=True)
+
+
+def clean_html(text: str) -> str:
+    text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
+    text = re.sub(r"<br\s*/?>|</?p>", "\n", text, flags=re.IGNORECASE)
+    text = re.sub(r"<(?!/?(b|i|u|s|a|code|pre)\b)[^>]+>", "", text)
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
+def send_post(path: str, text: str) -> None:
+    body = clean_html(text)
+    footer = f'\n\n👉 <a href="{CHANNEL_LINK}">@yordammarkaz</a>'
+    if len(body) > 995 - len(footer):
+        body = body[: 995 - len(footer)].rsplit(" ", 1)[0] + "..."
+    with open(path, "rb") as ph:
+        r = requests.post(
+            f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendPhoto",
+            data={"chat_id": TARGET_CHANNEL, "caption": body + footer, "parse_mode": "HTML"},
+            files={"photo": ph},
+            timeout=30,
+        )
+    if not r.ok:
+        raise RuntimeError(f"Telegram xatosi: {r.status_code} - {r.text}")
+
+
+def generate_clean(mode: str, tg_news: list[str], g_res: str, history: list[str]) -> dict:
+    warn = ""
+    for _ in range(2):
+        pr = build_prompt(mode, tg_news, g_res, history, warn)
+        try:
+            res = call_gemini(pr)
+        except Exception as e:
+            print("Gemini xatosi, Groq ishga tushmoqda:", e)
+            res = call_groq(pr)
+        if not contains_blocked(res.get("post_text", "")):
+            return res
+        warn = "DIQQAT: Taqiqlangan mavzu uchradi, boshqa sof turistik/biznes mavzu tanla!"
+    raise RuntimeError("Mos mavzu topilmadi.")
+
+
+def main():
+    mode = determine_mode()
+    print("Rejim:", mode)
+    tg_news = gather_tg(mode)
+    g_res = google_search(mode)
+    if not tg_news and not g_res:
+        raise RuntimeError("Manbalardan ma'lumot olinmadi.")
+    history = load_history()
+    res = generate_clean(mode, tg_news, g_res, history)
+    (make_tours_poster if mode == "tours" else make_visa_poster)(res, IMAGE_PATH)
+    send_post(IMAGE_PATH, res["post_text"])
+    save_history(history, res.get("topic_summary", "post"))
+    print("Muvaffaqiyatli yuklandi:", res.get("topic_summary"))
+
+
+if __name__ == "__main__":
+    main()
