@@ -2,9 +2,21 @@ name: Daily Telegram SMM Post
 
 on:
   schedule:
-    # 07:00 UTC = Toshkent vaqti bilan 12:00
-    - cron: '0 7 * * *'
+    # 04:30 UTC = Toshkent 09:30 (Ertalabki goryachiy turlar)
+    - cron: '30 4 * * *'
+    # 08:00 UTC = Toshkent 13:00 (Tushlikdagi batafsil viza qo'llanmasi)
+    - cron: '0 8 * * *'
   workflow_dispatch:
+    inputs:
+      post_type:
+        description: 'Qaysi turdagi postni sinab ko‘ramiz?'
+        required: true
+        default: 'auto'
+        type: choice
+        options:
+          - auto
+          - tours
+          - visa
 
 permissions:
   contents: write
@@ -29,6 +41,8 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          POST_MODE: ${{ github.event.inputs.post_type || 'auto' }}
         run: python main.py
 
       - name: Save posted topic history
