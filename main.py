@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import requests
 from bs4 import BeautifulSoup
-from PIL import Image, ImageDraw, ImageFont, ImageFilter
+from PIL import Image, ImageDraw, ImageFont
 
 # --- ASOSIY SOZLAMALAR ---
 TELEGRAM_BOT_TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
@@ -21,7 +21,6 @@ CHANNEL_LINK = "https://t.me/yordammarkaz"
 HISTORY_FILE = "history.json"
 IMAGE_PATH = "poster.png"
 
-# 1. Turistik va biznes vizalar uchun saralangan kanallar (XBA va Umra kanallari olib tashlangan)
 VISA_CHANNELS = [
     "grandviza", "americauz_vc", "visalab_uz", "visacentuz", "visa4you_uz",
     "VisaInfoUz", "mirmuhammad_ergashev", "getvisauzb", "yevropa_orzusi",
@@ -36,14 +35,12 @@ VISA_CHANNELS = [
     "buran_consult"
 ]
 
-# 2. Sayohat va goryachiy turlar uchun kanallar (Umra kanallari olib tashlangan)
 TOUR_CHANNELS = [
     "visatouruz", "engarzonbiletchi", "saftravel", "asialux",
     "kompastour_uz", "funsun_uz", "easybooking_uz", "prestige_travel_uz",
     "uzbektourismofficial", "SamarkandTourism_Official", "uzairways"
 ]
 
-# Qat'iyan taqiqlangan mavzular: ish vakansiyalari, XBA, Umra va Haj
 BLOCKED_KEYWORDS = [
     "vakansiya", "ish o'rin", "ish o‘rin", "ishchi kerak", "xodim kerak",
     "oylik maosh", "maosh:", "soatiga $", "soatiga €", "xususiy bandlik",
@@ -63,7 +60,6 @@ TEASER_ONLY_PHRASES = [
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
 }
-
 WIKI_HEADERS = {
     "User-Agent": "YordamMarkazTravelBot/1.0 (https://t.me/yordammarkaz)"
 }
@@ -116,7 +112,6 @@ def fetch_channel_posts(username: str, mode: str, hours_limit: int = 48) -> list
             for br in text_div.find_all("br"):
                 br.replace_with("\n")
             text = re.sub(r"\n{3,}", "\n\n", text_div.get_text()).strip()
-
             if has_doc and len(text) < 350:
                 continue
             if len(text) >= 85 and is_valid_source_post(text, mode):
@@ -260,7 +255,7 @@ QAT'IY QOIDALAR:
    - Qaysi turagentlik taklifi ekani va bog'lanish uchun telefon raqami yoki Telegram @username manzili (manbada bo'lsa, albatta yoz!).
 4. Avval chiqqan mavzularni takrorlama:
 {history_text}
-5. Sof o'zbek tilida (lotin alifbosida), faqat Telegram HTML teglari (<b>, <i>) bilan yoz. Oxiriga kanal havolasini qo'shma (dastur o'zi qo'shadi).
+5. Sof o'zbek tilida (lotin alifbosida), faqat Telegram HTML teglari (<b>, <i>) bilan yoz. Oxiriga kanal havolasini qo'shma.
 
 Javobni FAQAT quyidagi JSON formatida qaytar:
 {{
@@ -269,31 +264,11 @@ Javobni FAQAT quyidagi JSON formatida qaytar:
   "headline_accent": "TURLARI",
   "subtitle": "YANGI SAYOHAT UFQLARI",
   "tours": [
-    {{
-      "country": "MISR",
-      "price": "$420 dan",
-      "image_query": "Sharm el Sheikh beach resort Red Sea Egypt"
-    }},
-    {{
-      "country": "DUBAY",
-      "price": "$390 dan",
-      "image_query": "Burj Al Arab Dubai skyline beach"
-    }},
-    {{
-      "country": "TURKIYA",
-      "price": "$490 dan",
-      "image_query": "Cappadocia hot air balloons Turkey"
-    }},
-    {{
-      "country": "TAILAND",
-      "price": "$650 dan",
-      "image_query": "Phuket tropical beach Thailand boats"
-    }},
-    {{
-      "country": "OZARBAYJON",
-      "price": "$290 dan",
-      "image_query": "Flame Towers Baku Azerbaijan skyline"
-    }}
+    {{"country": "MISR", "price": "$420 dan", "image_query": "Sharm el Sheikh beach resort Red Sea Egypt"}},
+    {{"country": "DUBAY", "price": "$390 dan", "image_query": "Burj Al Arab Dubai skyline beach"}},
+    {{"country": "TURKIYA", "price": "$490 dan", "image_query": "Cappadocia hot air balloons Turkey"}},
+    {{"country": "TAILAND", "price": "$650 dan", "image_query": "Phuket tropical beach Thailand boats"}},
+    {{"country": "OZARBAYJON", "price": "$290 dan", "image_query": "Flame Towers Baku Azerbaijan skyline"}}
   ],
   "post_text": "Telegram rasm ostida chiqadigan 700-910 belgilik tayyor HTML matn"
 }}
@@ -316,7 +291,7 @@ QAT'IY QOIDALAR:
 1. ISH VAKANSIYALARI, XBA, ISHCHI VIZALARI hamda UMRA/HAJ mavzulari QAT'IYAN TAQIQLANGAN!
 2. CHALA GAP YOZMA! Masalan, "hujjat yig'ish kerak" deb umumiy gap yozmasdan, o'sha viza uchun kerakli HUJJATLARNING ANIQ NOMLARI, to'lov miqdori, qayerga topshirilishi va muhim shartlarini aniq sanab o't.
 3. Post BITTA xabar sifatida rasm ostiga sig'ishi kerak! Shuning uchun "post_text" uzunligi 750 dan 920 belgigacha bo'lsin (930 belgidan oshmasin!). Ortiqcha kirish gaplarsiz, darhol aniq faktlar va ro'yxat bilan yoz.
-4. Tanlangan davlat uchun "country_code" (masalan: USA, EU, UK, JAPAN, BRAZIL, TURKEY, KOREA, CANADA, UAE, CHINA, EGYPT yoki GLOBE) va "landmark_query" (o'sha davlatning mashhur ramziy obidasi ingliz tilida, masalan: "Statue of Liberty New York" yoki "Eiffel Tower Paris") maydonlarini aniq to'ldir.
+4. Tanlangan davlat uchun "country_code" (masalan: USA, EU, UK, JAPAN, BRAZIL, TURKEY, KOREA, CANADA, UAE, CHINA, EGYPT yoki GLOBE) va "landmark_query" (o'sha davlatning mashhur ramziy obidasi ingliz tilida) maydonlarini aniq to'ldir.
 5. Avval yoritilgan mavzularni takrorlama:
 {history_text}
 6. Sof o'zbek tilida (lotin alifbosida), faqat Telegram HTML teglari (<b>, <i>) bilan yoz. Oxiriga kanal havolasini qo'shma.
@@ -330,18 +305,9 @@ Javobni FAQAT quyidagi JSON formatida qaytar:
   "landmark_query": "Statue of Liberty New York skyline",
   "headline": "Infografika uchun qisqa sarlavha (ko'pi bilan 6 ta so'z)",
   "cards": [
-    {{
-      "title": "1-qadam sarlavhasi (2-3 so'z)",
-      "detail": "Qisqa aniq fakt (ko'pi bilan 8 ta so'z)"
-    }},
-    {{
-      "title": "2-qadam sarlavhasi (2-3 so'z)",
-      "detail": "Qisqa aniq fakt (ko'pi bilan 8 ta so'z)"
-    }},
-    {{
-      "title": "3-qadam sarlavhasi (2-3 so'z)",
-      "detail": "Qisqa aniq fakt (ko'pi bilan 8 ta so'z)"
-    }}
+    {{"title": "1-qadam sarlavhasi", "detail": "Qisqa aniq fakt (ko'pi bilan 8 ta so'z)"}},
+    {{"title": "2-qadam sarlavhasi", "detail": "Qisqa aniq fakt (ko'pi bilan 8 ta so'z)"}},
+    {{"title": "3-qadam sarlavhasi", "detail": "Qisqa aniq fakt (ko'pi bilan 8 ta so'z)"}}
   ],
   "post_text": "Telegram rasm ostida chiqadigan 750-920 belgilik batafsil HTML matn"
 }}
@@ -366,10 +332,7 @@ def parse_json_response(raw_text: str) -> dict:
 def call_gemini(prompt: str) -> dict:
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {
-            "temperature": 0.35,
-            "responseMimeType": "application/json",
-        },
+        "generationConfig": {"temperature": 0.35, "responseMimeType": "application/json"},
     }
     last_error = None
     for model_name in get_gemini_models():
@@ -379,53 +342,34 @@ def call_gemini(prompt: str) -> dict:
         except Exception as e:
             last_error = f"{model_name}: {e}"
             continue
-
         if resp.status_code in (400, 404, 429, 500, 503):
             last_error = f"{model_name}: {resp.status_code} - {resp.text[:200]}"
             continue
-
         resp.raise_for_status()
         print("Asosiy AI ishladi (Gemini):", model_name)
         raw_text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
         return parse_json_response(raw_text)
-
     raise RuntimeError(f"Gemini xatolik berdi: {last_error}")
 
 
 def call_groq_fallback(prompt: str) -> dict:
     if not GROQ_API_KEY:
         raise RuntimeError("GROQ_API_KEY kiritilmagan.")
-
-    groq_models = [
-        "llama-3.3-70b-versatile",
-        "openai/gpt-oss-120b",
-        "qwen/qwen3-32b",
-    ]
-    headers = {
-        "Authorization": f"Bearer {GROQ_API_KEY}",
-        "Content-Type": "application/json",
-    }
+    groq_models = ["llama-3.3-70b-versatile", "openai/gpt-oss-120b", "qwen/qwen3-32b"]
+    headers = {"Authorization": f"Bearer {GROQ_API_KEY}", "Content-Type": "application/json"}
     last_error = None
     for model in groq_models:
         payload = {
             "model": model,
             "messages": [
-                {
-                    "role": "system",
-                    "content": "Sen professional o'zbek tilidagi sayohat va viza muharririsan. Javobni faqat JSON formatida qaytar.",
-                },
+                {"role": "system", "content": "Sen professional o'zbek tilidagi sayohat va viza muharririsan. Javobni faqat JSON formatida qaytar."},
                 {"role": "user", "content": prompt},
             ],
             "temperature": 0.35,
             "response_format": {"type": "json_object"},
         }
         try:
-            resp = requests.post(
-                "https://api.groq.com/openai/v1/chat/completions",
-                headers=headers,
-                json=payload,
-                timeout=90,
-            )
+            resp = requests.post("https://api.groq.com/openai/v1/chat/completions", headers=headers, json=payload, timeout=90)
             if not resp.ok:
                 last_error = f"{model}: {resp.status_code} - {resp.text[:200]}"
                 continue
@@ -435,21 +379,14 @@ def call_groq_fallback(prompt: str) -> dict:
         except Exception as e:
             last_error = f"{model}: {e}"
             continue
-
     raise RuntimeError(f"Groq zaxira AI ham xatolik berdi: {last_error}")
 
 
 def load_font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
     candidates = (
-        [
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-            "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
-        ]
+        ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"]
         if bold
-        else [
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-            "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-        ]
+        else ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"]
     )
     for path in candidates:
         if os.path.exists(path):
@@ -458,7 +395,6 @@ def load_font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
 
 
 def fetch_destination_photo(query: str, width: int, height: int, seed: int = 0) -> Image.Image:
-    """Wikimedia Commons orqali real sayohat/obida rasmini yuklaydi; topilmasa chiroyli peyzaj chizadi."""
     try:
         params = {
             "action": "query",
@@ -481,14 +417,12 @@ def fetch_destination_photo(query: str, width: int, height: int, seed: int = 0) 
                 infos = page.get("imageinfo", [])
                 if not infos:
                     continue
-                info = infos[0]
-                img_url = info.get("thumburl") or info.get("url")
+                img_url = infos[0].get("thumburl") or infos[0].get("url")
                 if not img_url:
                     continue
                 img_resp = requests.get(img_url, headers=WIKI_HEADERS, timeout=12)
                 if img_resp.ok:
                     pil_img = Image.open(io.BytesIO(img_resp.content)).convert("RGB")
-                    # Kerakli o'lchamga markazdan kesib moslash (crop-to-fill)
                     src_w, src_h = pil_img.size
                     target_ratio = width / height
                     src_ratio = src_w / src_h
@@ -504,7 +438,6 @@ def fetch_destination_photo(query: str, width: int, height: int, seed: int = 0) 
     except Exception:
         pass
 
-    # Zaxira chiroyli quyosh botishi va dengiz peyzaji
     palettes = [
         ((14, 116, 144), (56, 189, 248), (253, 224, 71)),
         ((194, 65, 12), (251, 146, 60), (254, 240, 138)),
@@ -542,10 +475,10 @@ def draw_pin_icon(draw: ImageDraw.ImageDraw, cx: int, cy: int, color=(239, 68, 6
 
 
 def draw_country_flag(canvas: Image.Image, code: str, x: int, y: int, w: int = 64, h: int = 44):
-    """Viza tegishli bo'lgan davlat bayrog'ini chizadi."""
     flag = Image.new("RGB", (w, h), (255, 255, 255))
     d = ImageDraw.Draw(flag)
     c = (code or "").upper()
+    cx, cy = w // 2, h // 2
 
     if "USA" in c or "AQSH" in c:
         for i in range(7):
@@ -554,9 +487,9 @@ def draw_country_flag(canvas: Image.Image, code: str, x: int, y: int, w: int = 6
         d.rectangle([0, 0, int(w * 0.46), int(h * 0.56)], fill=(30, 58, 138))
     elif "EU" in c or "SHENGEN" in c or "YEVROPA" in c:
         d.rectangle([0, 0, w, h], fill=(29, 78, 216))
-        d.ellipse([w // 2 - 12, h // 2 - 12, w // 2 + 12, h // 2 + 12], outline=(250, 204, 21), width=3)
+        d.ellipse([cx - 12, cy - 12, cx + 12, cy + 12], outline=(250, 204, 21), width=3)
     elif "JAPAN" in c or "YAPON" in c:
-        d.ellipse([w // 2 - 11, h // 2 - 11, w // 2 + 11, h // 2 + 11], fill=(220, 38, 38))
+        d.ellipse([cx - 11, cy - 11, cx + 11, cy + 11], fill=(220, 38, 38))
     elif "TURK" in c:
         d.rectangle([0, 0, w, h], fill=(225, 29, 72))
         d.ellipse([14, 10, 36, 34], fill=(255, 255, 255))
@@ -565,11 +498,292 @@ def draw_country_flag(canvas: Image.Image, code: str, x: int, y: int, w: int = 6
         d.rectangle([0, 0, w, h], fill=(30, 58, 138))
         d.line([(0, 0), (w, h)], fill=(255, 255, 255), width=6)
         d.line([(w, 0), (0, h)], fill=(255, 255, 255), width=6)
-        d.rectangle([w // 2 - 5, 0, w // 2 + 5, h], fill=(255, 255, 255))
-        d.rectangle([0, h // 2 - 5, w, h // 2 + 5], fill=(255, 255, 255))
-        d.rectangle([w // 2 - 3, 0, w // 2 + 3, h], fill=(220, 38, 38))
-        d.rectangle([0, h // 2 - 3, w, h // 2 + 3], fill=(220, 38, 38))
+        d.rectangle([cx - 5, 0, cx + 5, h], fill=(255, 255, 255))
+        d.rectangle([0, cy - 5, w, cy + 5], fill=(255, 255, 255))
+        d.rectangle([cx - 3, 0, cx + 3, h], fill=(220, 38, 38))
+        d.rectangle([0, cy - 3, w, cy + 3], fill=(220, 38, 38))
     elif "BRAZ" in c:
         d.rectangle([0, 0, w, h], fill=(22, 163, 74))
-        d.polygon([(w // 2, 5), (w - 6, h // 2), (w // 2, h - 5), (6, h // 2)], fill=(250, 204, 21))
-        d.ellipse([w // 2 - 9, h // 2
+        d.polygon([(cx, 5), (w - 6, cy), (cx, h - 5), (6, cy)], fill=(250, 204, 21))
+        d.ellipse([cx - 9, cy - 9, cx + 9, cy + 9], fill=(30, 58, 138))
+    elif "KOREA" in c or "KOREYA" in c:
+        d.ellipse([cx - 11, cy - 11, cx + 11, cy + 11], fill=(220, 38, 38))
+        d.pieslice([cx - 11, cy - 11, cx + 11, cy + 11], 0, 180, fill=(29, 78, 216))
+    elif "CANAD" in c or "KANAD" in c:
+        d.rectangle([0, 0, w // 4, h], fill=(220, 38, 38))
+        d.rectangle([w - w // 4, 0, w, h], fill=(220, 38, 38))
+        d.ellipse([cx - 8, cy - 8, cx + 8, cy + 8], fill=(220, 38, 38))
+    elif "UAE" in c or "BAA" in c or "DUBAY" in c:
+        d.rectangle([0, 0, w, h // 3], fill=(22, 163, 74))
+        d.rectangle([0, 2 * h // 3, w, h], fill=(15, 23, 42))
+        d.rectangle([0, 0, w // 4, h], fill=(220, 38, 38))
+    else:
+        d.rectangle([0, 0, w, h], fill=(14, 116, 144))
+        d.ellipse([cx - 13, cy - 13, cx + 13, cy + 13], outline=(255, 255, 255), width=2)
+        d.line([(cx - 13, cy), (cx + 13, cy)], fill=(255, 255, 255), width=2)
+        d.line([(cx, cy - 13), (cx, cy + 13)], fill=(255, 255, 255), width=2)
+
+    rounded = round_corners(flag, 8)
+    canvas.paste(rounded, (x, y), rounded)
+
+
+def create_tours_poster(data: dict, output_path: str) -> None:
+    W, H = 1080, 1080
+    canvas = Image.new("RGBA", (W, H), (235, 246, 255, 255))
+    draw = ImageDraw.Draw(canvas)
+
+    for y in range(H):
+        ratio = y / H
+        r = int(175 + (242 - 175) * ratio)
+        g = int(224 + (249 - 224) * ratio)
+        b = int(252 + (255 - 252) * ratio)
+        draw.line([(0, y), (W, y)], fill=(r, g, b, 255))
+
+    overlay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    od = ImageDraw.Draw(overlay)
+    od.ellipse((780, -80, 1140, 280), fill=(255, 255, 255, 110))
+    od.arc((680, 50, 980, 260), start=190, end=330, fill=(14, 116, 144, 150), width=4)
+    od.polygon([(920, 75), (975, 58), (955, 112), (945, 92)], fill=(12, 74, 110, 230))
+    canvas = Image.alpha_composite(canvas, overlay)
+    draw = ImageDraw.Draw(canvas)
+
+    f_top = load_font(56, bold=True)
+    f_acc = load_font(60, bold=True)
+    f_sub = load_font(22, bold=True)
+    f_card_country = load_font(26, bold=True)
+    f_price = load_font(22, bold=True)
+    f_footer = load_font(26, bold=True)
+    f_date = load_font(22, bold=False)
+
+    h_top = data.get("headline_top", "HAFTANING QAYNOQ").upper()
+    h_acc = data.get("headline_accent", "TURLARI").upper()
+    sub = data.get("subtitle", "YANGI SAYOHAT UFQLARI").upper()
+
+    tb1 = draw.textbbox((0, 0), h_top, font=f_top)
+    draw.text(((W - (tb1[2] - tb1[0])) // 2, 48), h_top, font=f_top, fill=(12, 52, 88))
+
+    tb2 = draw.textbbox((0, 0), h_acc, font=f_acc)
+    draw.text(((W - (tb2[2] - tb2[0])) // 2, 112), h_acc, font=f_acc, fill=(234, 88, 12))
+
+    sb = draw.textbbox((0, 0), sub, font=f_sub)
+    sw = sb[2] - sb[0]
+    sx = (W - sw) // 2
+    draw.line([(sx - 70, 198), (sx - 18, 198)], fill=(12, 74, 110), width=3)
+    draw.text((sx, 185), sub, font=f_sub, fill=(12, 74, 110))
+    draw.line([(sx + sw + 18, 198), (sx + sw + 70, 198)], fill=(12, 74, 110), width=3)
+
+    tours = data.get("tours", [])[:5]
+    if not tours:
+        tours = [{"country": "SAYOHAT", "price": "Qulay narx", "image_query": "tropical beach resort"}]
+
+    margin = 48
+    gap = 22
+    grid_top = 235
+    grid_bottom = 985
+
+    if len(tours) == 5:
+        rows = [tours[:3], tours[3:5]]
+    elif len(tours) == 4:
+        rows = [tours[:2], tours[2:4]]
+    else:
+        rows = [tours]
+
+    row_count = len(rows)
+    row_h = (grid_bottom - grid_top - gap * (row_count - 1)) // row_count
+    card_idx = 0
+
+    for r_i, row_items in enumerate(rows):
+        cols = len(row_items)
+        card_w = (W - 2 * margin - gap * (cols - 1)) // cols
+        cy = grid_top + r_i * (row_h + gap)
+
+        for c_i, item in enumerate(row_items):
+            cx = margin + c_i * (card_w + gap)
+            draw.rounded_rectangle([cx + 4, cy + 6, cx + card_w + 4, cy + row_h + 6], radius=24, fill=(148, 163, 184, 70))
+            draw.rounded_rectangle([cx, cy, cx + card_w, cy + row_h], radius=24, fill=(255, 255, 255, 255))
+
+            pad = 12
+            footer_bar_h = 64
+            photo_w = card_w - 2 * pad
+            photo_h = row_h - 2 * pad - footer_bar_h
+
+            photo = fetch_destination_photo(item.get("image_query", item.get("country", "travel")), photo_w, photo_h, seed=card_idx)
+            rounded_photo = round_corners(photo, 16)
+            canvas.paste(rounded_photo, (cx + pad, cy + pad), rounded_photo)
+            draw = ImageDraw.Draw(canvas)
+
+            bar_y = cy + pad + photo_h + 14
+            draw_pin_icon(draw, cx + pad + 14, bar_y + 16, color=(234, 88, 12))
+
+            country_label = item.get("country", "TUR").upper()[:14]
+            draw.text((cx + pad + 32, bar_y + 3), country_label, font=f_card_country, fill=(15, 23, 42))
+
+            price_txt = item.get("price", "")[:14]
+            if price_txt:
+                pb = draw.textbbox((0, 0), price_txt, font=f_price)
+                pw = (pb[2] - pb[0]) + 22
+                px = cx + card_w - pad - pw
+                draw.rounded_rectangle([px, bar_y, px + pw, bar_y + 34], radius=17, fill=(14, 116, 144))
+                draw.text((px + 11, bar_y + 5), price_txt, font=f_price, fill=(255, 255, 255))
+
+            card_idx += 1
+
+    tashkent_date = datetime.now(timezone(timedelta(hours=5))).strftime("%d.%m.%Y")
+    draw.text((margin, 1012), "@yordammarkaz  •  Goryachiy turlar to'plami", font=f_footer, fill=(12, 52, 88))
+    db = draw.textbbox((0, 0), tashkent_date, font=f_date)
+    draw.text((W - margin - (db[2] - db[0]), 1016), tashkent_date, font=f_date, fill=(71, 85, 105))
+
+    canvas.convert("RGB").save(output_path, "PNG", optimize=True)
+
+
+def create_visa_poster(data: dict, output_path: str) -> None:
+    W, H = 1080, 1080
+    canvas = Image.new("RGBA", (W, H), (15, 23, 42, 255))
+
+    landmark_q = data.get("landmark_query", "famous world landmark travel")
+    hero_photo = fetch_destination_photo(landmark_q, 680, 560, seed=2)
+    hero_rgba = hero_photo.convert("RGBA")
+
+    alpha_mask = Image.new("L", (680, 560), 255)
+    md = ImageDraw.Draw(alpha_mask)
+    for x in range(680):
+        val = int(255 * min(1.0, max(0.0, (x - 40) / 360)))
+        md.line([(x, 0), (x, 560)], fill=val)
+    hero_rgba.putalpha(alpha_mask)
+    canvas.paste(hero_rgba, (400, 0), hero_rgba)
+
+    draw = ImageDraw.Draw(canvas)
+    draw.rounded_rectangle([0, 470, W, H], radius=36, fill=(241, 245, 249, 255))
+
+    margin = 60
+    draw_country_flag(canvas, data.get("country_code", "GLOBE"), margin, 58, w=68, h=46)
+    draw = ImageDraw.Draw(canvas)
+
+    f_country = load_font(26, bold=True)
+    f_badge = load_font(22, bold=True)
+    f_title = load_font(48, bold=True)
+    f_card_num = load_font(26, bold=True)
+    f_card_title = load_font(28, bold=True)
+    f_card_desc = load_font(24, bold=False)
+    f_brand = load_font(28, bold=True)
+    f_sub = load_font(22, bold=False)
+
+    country_name = data.get("country_name", "XALQARO VIZA YANGILIGI").upper()[:32]
+    draw.text((margin + 84, 67), country_name, font=f_country, fill=(250, 204, 21))
+
+    headline = data.get("headline", "Viza olish bo'yicha muhim qo'llanma")
+    wrapped_h = textwrap.wrap(headline, width=22)[:3]
+    hy = 135
+    for line in wrapped_h:
+        draw.text((margin + 2, hy + 2), line, font=f_title, fill=(10, 15, 30))
+        draw.text((margin, hy), line, font=f_title, fill=(255, 255, 255))
+        hy += 62
+
+    badge_txt = data.get("badge", "TURISTIK VA BIZNES VIZA").upper()[:28]
+    bb = draw.textbbox((0, 0), badge_txt, font=f_badge)
+    bw = (bb[2] - bb[0]) + 40
+    draw.rounded_rectangle([margin, 365, margin + bw, 413], radius=24, fill=(14, 165, 233))
+    draw.text((margin + 20, 376), badge_txt, font=f_badge, fill=(255, 255, 255))
+
+    cards = data.get("cards", [])[:3]
+    gap = 22
+    card_w = (W - 2 * margin - 2 * gap) // 3
+    card_top = 515
+    card_bottom = 945
+
+    for idx, card in enumerate(cards):
+        cx = margin + idx * (card_w + gap)
+        draw.rounded_rectangle([cx + 3, card_top + 5, cx + card_w + 3, card_bottom + 5], radius=24, fill=(203, 213, 225, 160))
+        draw.rounded_rectangle([cx, card_top, cx + card_w, card_bottom], radius=24, fill=(255, 255, 255, 255))
+
+        draw.rounded_rectangle([cx + 24, card_top + 26, cx + 76, card_top + 78], radius=16, fill=(15, 23, 42))
+        num_s = f"0{idx + 1}"
+        nb = draw.textbbox((0, 0), num_s, font=f_card_num)
+        draw.text((cx + 50 - (nb[2] - nb[0]) // 2, card_top + 37), num_s, font=f_card_num, fill=(56, 189, 248))
+
+        c_title = card.get("title", "Muhim talab")
+        ty = card_top + 102
+        for tl in textwrap.wrap(c_title, width=16)[:2]:
+            draw.text((cx + 24, ty), tl, font=f_card_title, fill=(15, 23, 42))
+            ty += 36
+
+        draw.line([(cx + 24, ty + 10), (cx + 84, ty + 10)], fill=(14, 165, 233), width=4)
+
+        c_detail = card.get("detail", "")
+        dy = ty + 28
+        for dl in textwrap.wrap(c_detail, width=20)[:4]:
+            draw.text((cx + 24, dy), dl, font=f_card_desc, fill=(71, 85, 105))
+            dy += 32
+
+    tashkent_date = datetime.now(timezone(timedelta(hours=5))).strftime("%d.%m.%Y")
+    draw.text((margin, 995), "@yordammarkaz", font=f_brand, fill=(15, 23, 42))
+    sub_r = f"Turizm va biznes viza markazi  •  {tashkent_date}"
+    sb = draw.textbbox((0, 0), sub_r, font=f_sub)
+    draw.text((W - margin - (sb[2] - sb[0]), 1000), sub_r, font=f_sub, fill=(100, 116, 139))
+
+    canvas.convert("RGB").save(output_path, "PNG", optimize=True)
+
+
+def sanitize_telegram_html(text: str) -> str:
+    text = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", text)
+    text = re.sub(r"<br\s*/?>", "\n", text, flags=re.IGNORECASE)
+    text = re.sub(r"</?p>", "\n", text, flags=re.IGNORECASE)
+    text = re.sub(r"<(?!/?(b|i|u|s|a|code|pre)\b)[^>]+>", "", text)
+    text = re.sub(r"\n{3,}", "\n\n", text).strip()
+    return text
+
+
+def send_single_post(image_path: str, post_text: str) -> None:
+    clean_text = sanitize_telegram_html(post_text)
+    if contains_blocked_topic(clean_text):
+        raise RuntimeError("Xavfsizlik filtri: matnda taqiqlangan (Umra/Haj yoki ish vakansiyasi) so'z aniqlandi.")
+
+    footer = f'\n\n👉 <a href="{CHANNEL_LINK}">@yordammarkaz</a>'
+    max_cap_len = 995 - len(footer)
+
+    if len(clean_text) > max_cap_len:
+        clean_text = clean_text[:max_cap_len].rsplit(" ", 1)[0] + "..."
+
+    photo_url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendPhoto"
+    with open(image_path, "rb") as photo:
+        resp = requests.post(
+            photo_url,
+            data={"chat_id": TARGET_CHANNEL, "caption": clean_text + footer, "parse_mode": "HTML"},
+            files={"photo": photo},
+            timeout=30,
+        )
+    if not resp.ok:
+        raise RuntimeError(f"Telegram sendPhoto xatosi: {resp.status_code} - {resp.text}")
+
+
+def main():
+    mode = determine_mode()
+    print("Ishga tushgan rejim:", mode)
+
+    tg_news = gather_telegram_news(mode)
+    google_research = search_google_via_gemini(mode)
+
+    if not tg_news and not google_research:
+        raise RuntimeError("Manbalardan ma'lumot olinmadi.")
+
+    history = load_history()
+    prompt = build_editorial_prompt(mode, tg_news, google_research, history)
+
+    try:
+        ai_result = call_gemini(prompt)
+    except Exception as gemini_err:
+        print("Gemini xatolik berdi, Groq zaxiraga o'tilmoqda:", gemini_err)
+        ai_result = call_groq_fallback(prompt)
+
+    if mode == "tours":
+        create_tours_poster(ai_result, IMAGE_PATH)
+    else:
+        create_visa_poster(ai_result, IMAGE_PATH)
+
+    send_single_post(IMAGE_PATH, ai_result["post_text"])
+    save_history(history, ai_result.get("topic_summary", "post"))
+    print("Bitta yagona post muvaffaqiyatli e'lon qilindi:", ai_result.get("topic_summary"))
+
+
+if __name__ == "__main__":
+    main()
