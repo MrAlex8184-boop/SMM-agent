@@ -1,0 +1,348 @@
+import os
+import re
+import json
+import html
+import textwrap
+from datetime import datetime, timezone, timedelta
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
+import requests
+from bs4 import BeautifulSoup
+from PIL import Image, ImageDraw, ImageFont
+
+# --- ASOSIY SOZLAMALAR ---
+TELEGRAM_BOT_TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
+GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
+TARGET_CHANNEL = "@yordammarkaz"
+CHANNEL_LINK = "https://t.me/yordammarkaz"
+HISTORY_FILE = "history.json"
+IMAGE_PATH = "infographic.png"
+
+CHANNELS = [
+    "grandviza", "americauz_vc", "visalab_uz", "visacentuz", "visa4you_uz",
+    "visatouruz", "VisaInfoUz", "mirmuhammad_ergashev", "getvisauzb",
+    "yevropa_orzusi", "karmada_recruiting", "canadali", "bestglobalize",
+    "international_migration_line", "migrantlar24", "germaniyada_uzbeklar",
+    "agency_namangan", "sammigration", "migratsiya_xorazm",
+    "migration_sirdaryo", "navoiy_migratsiya", "toshkentmigratsiya",
+    "ANGLIYAISHVIZASI", "GERMANIYAISHVIZASI", "CANADAISHVIZASI",
+    "talimvizasi", "humogroupofficial", "humovizamarkazi", "USAUzbekistan",
+    "ukinuzbekistan", "uzbekmfa", "migratsiyaagentligi", "uzmigration",
+    "uzbektourismofficial", "green_card_yangiliklari", "engarzonbiletchi",
+    "umrabilet", "SamarkandTourism_Official", "saftravel", "migrantuz",
+    "migrant_mobile", "koreystili_markaz", "bahromismailov", "shustrusa",
+    "work_migration", "koreyavizastudent", "ganiev_tarjimon",
+    "globuz_vizachi", "jobbridgexba", "tlscontact_tashkent",
+    "garant_immigration", "ravzagamarhamat", "teachernobleman",
+    "mingazov_lawyer", "easy_visa_consulting", "globalconsult_uzb",
+    "yevropada_ish_visa", "migratsiyasurxondaryo", "epskorea2",
+    "mehnat_markaz_uzb", "buran_consult", "koreya24soat", "epsuzbekistan"
+]
+
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+}
+
+
+def fetch_channel_posts(username: str, hours_limit: int = 36) -> list[str]:
+    url = f"https://t.me/s/{username}"
+    posts = []
+    now_utc = datetime.now(timezone.utc)
+    try:
+        resp = requests.get(url, headers=HEADERS, timeout=12)
+        if resp.status_code != 200:
+            return []
+        soup = BeautifulSoup(resp.text, "html.parser")
+        wraps = soup.select(".tgme_widget_message_wrap")[-6:]
+        for w in wraps:
+            time_tag = w.select_one("time[datetime]")
+            if time_tag and time_tag.has_attr("datetime"):
+                try:
+                    msg_dt = datetime.fromisoformat(time_tag["datetime"])
+                    if (now_utc - msg_dt).total_seconds() > hours_limit * 3600:
+                        continue
+                except ValueError:
+                    pass
+            text_div = w.select_one(".tgme_widget_message_text")
+            if not text_div:
+                continue
+            for br in text_div.find_all("br"):
+                br.replace_with("\n")
+            text = re.sub(r"\n{3,}", "\n\n", text_div.get_text()).strip()
+            if len(text) >= 70:
+                posts.append(f"[@{username}]: {text[:480]}")
+    except Exception:
+        return []
+    return posts
+
+
+def gather_all_news() -> list[str]:
+    collected = []
+    with ThreadPoolExecutor(max_workers=6) as executor:
+        futures = {executor.submit(fetch_channel_posts, ch, 36): ch for ch in CHANNELS}
+        for future in as_completed(futures):
+            collected.extend(future.result())
+
+    if len(collected) < 8:
+        with ThreadPoolExecutor(max_workers=6) as executor:
+            futures = {executor.submit(fetch_channel_posts, ch, 96): ch for ch in CHANNELS}
+            for future in as_completed(futures):
+                collected.extend(future.result())
+
+    return collected[:85]
+
+
+def load_history() -> list[str]:
+    if os.path.exists(HISTORY_FILE):
+        try:
+            with open(HISTORY_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                return data if isinstance(data, list) else []
+        except Exception:
+            return []
+    return []
+
+
+def save_history(history: list[str], new_topic: str) -> None:
+    updated = ([new_topic] + history)[:25]
+    with open(HISTORY_FILE, "w", encoding="utf-8") as f:
+        json.dump(updated, f, ensure_ascii=False, indent=2)
+
+
+def generate_post_with_gemini(news_items: list[str], history: list[str]) -> dict:
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_API_KEY}"
+
+    history_text = "\n".join(f"- {h}" for h in history) if history else "Hali post chiqarilmagan."
+    news_blob = "\n---\n".join(news_items)
+
+    prompt = f"""
+Sen @yordammarkaz Telegram kanalining bosh muharririsan. Kanal yo'nalishi: sayohat, turizm, aviareyslar, vizalar va xorijga chiqish bo'yicha foydali yangiliklar.
+
+VAZIFA:
+Quyidagi manbalardan olingan xabarlarni tahlil qilib, o'zbekistonlik sayohatchilar uchun ENG FOYDALI, DOLZARB va ISHONCHLI 1 ta mavzuni tanla.
+
+QAT'IY QOIDALAR:
+1. Oddiy firma reklamalarini ("joylar soni cheklangan", "arzon narxda viza olib beramiz", shaxsiy telefon raqamlar) CHIQARIB TASHLA. Rasmiy elchixona, TIV, migratsiya, aviakompaniya, viza tartibi o'zgarishi yoki sayohatchilar uchun muhim amaliy maslahatlarni tanla.
+2. Quyidagi avval yoritilgan mavzularni TAKRORLAMA:
+{history_text}
+3. Post matni (telegram_post) sof o'zbek tilida (lotin alifbosida), tushunarli, xatosiz va professional bo'lsin.
+4. telegram_post matnida faqat Telegram HTML teglaridan (<b>, <i>) foydalan. Hech qanday <br>, <p>, ** yoki # belgilarini ishlatma.
+5. telegram_post uzunligi 550 dan 800 belgigacha bo'lsin (chunki oxiriga kanal havolasi qo'shiladi va umumiy uzunlik 1000 belgidan oshmasligi shart).
+6. Matn oxiriga kanal havolasini o'zing yozma, uni dastur avtomatik qo'shadi.
+
+Javobni FAQAT quyidagi JSON formatida qaytar:
+{{
+  "topic_summary": "Qisqa mavzu nomi (takrorlanishni tekshirish uchun)",
+  "badge": "Qisqa kategoriya (masalan: VIZA YANGILIGI yoki SAYOHAT)",
+  "country_tag": "Davlat yoki yo'nalish (masalan: YEVROPA • SHENGEN)",
+  "headline": "Infografika uchun qisqa va ta'sirli sarlavha (ko'pi bilan 7 ta so'z)",
+  "key_points": [
+    "1-asosiy fakt (ko'pi bilan 9 ta so'z)",
+    "2-asosiy fakt (ko'pi bilan 9 ta so'z)",
+    "3-asosiy fakt (ko'pi bilan 9 ta so'z)"
+  ],
+  "theme": "navy yoki emerald yoki royal yoki crimson",
+  "telegram_post": "Telegram kanal uchun tayyor HTML formatdagi post matni"
+}}
+
+MANBA XABARLAR:
+{news_blob}
+"""
+
+    payload = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {
+            "temperature": 0.4,
+            "responseMimeType": "application/json"
+        }
+    }
+
+    resp = requests.post(url, json=payload, timeout=45)
+    resp.raise_for_status()
+    raw_text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
+    return json.loads(raw_text)
+
+
+def load_font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
+    candidates = (
+        [
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+        ]
+        if bold
+        else [
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+        ]
+    )
+    for path in candidates:
+        if os.path.exists(path):
+            return ImageFont.truetype(path, size)
+    return ImageFont.load_default()
+
+
+def create_infographic(data: dict, output_path: str) -> None:
+    W, H = 1080, 1080
+    palettes = {
+        "navy": {"bg1": (10, 22, 48), "bg2": (21, 44, 84), "card": (17, 34, 68), "accent": (56, 189, 248), "badge_text": (10, 22, 48)},
+        "emerald": {"bg1": (8, 38, 36), "bg2": (16, 68, 62), "card": (13, 54, 50), "accent": (52, 211, 153), "badge_text": (8, 38, 36)},
+        "royal": {"bg1": (20, 24, 62), "bg2": (42, 48, 112), "card": (30, 36, 88), "accent": (251, 191, 36), "badge_text": (20, 24, 62)},
+        "crimson": {"bg1": (48, 14, 24), "bg2": (86, 24, 40), "card": (68, 20, 34), "accent": (251, 146, 60), "badge_text": (48, 14, 24)},
+    }
+    pal = palettes.get(data.get("theme", "navy"), palettes["navy"])
+
+    img = Image.new("RGBA", (W, H), pal["bg1"])
+    draw = ImageDraw.Draw(img)
+
+    # Silliq vertikal gradient fon
+    for y in range(H):
+        ratio = y / H
+        r = int(pal["bg1"][0] + (pal["bg2"][0] - pal["bg1"][0]) * ratio)
+        g = int(pal["bg1"][1] + (pal["bg2"][1] - pal["bg1"][1]) * ratio)
+        b = int(pal["bg1"][2] + (pal["bg2"][2] - pal["bg1"][2]) * ratio)
+        draw.line([(0, y), (W, y)], fill=(r, g, b, 255))
+
+    # Dekorativ shaffof doiralar
+    overlay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ov_draw = ImageDraw.Draw(overlay)
+    ov_draw.ellipse((740, -140, 1220, 340), fill=(*pal["accent"], 28))
+    ov_draw.ellipse((-160, 760, 320, 1240), fill=(*pal["accent"], 22))
+    img = Image.alpha_composite(img, overlay)
+    draw = ImageDraw.Draw(img)
+
+    # Shriftlar
+    f_badge = load_font(24, bold=True)
+    f_date = load_font(24, bold=False)
+    f_tag = load_font(26, bold=True)
+    f_title = load_font(52, bold=True)
+    f_num = load_font(28, bold=True)
+    f_point = load_font(33, bold=False)
+    f_brand = load_font(30, bold=True)
+    f_sub = load_font(24, bold=False)
+
+    margin = 72
+    tashkent_now = datetime.now(timezone(timedelta(hours=5)))
+    date_str = tashkent_now.strftime("%d.%m.%Y")
+
+    # Yuqori badge va sana
+    badge_text = data.get("badge", "VIZA YANGILIGI").upper()[:26]
+    bbox = draw.textbbox((0, 0), badge_text, font=f_badge)
+    bw = (bbox[2] - bbox[0]) + 44
+    bh = 52
+    draw.rounded_rectangle([margin, 68, margin + bw, 68 + bh], radius=26, fill=pal["accent"])
+    draw.text((margin + 22, 68 + 11), badge_text, font=f_badge, fill=pal["badge_text"])
+
+    d_bbox = draw.textbbox((0, 0), date_str, font=f_date)
+    draw.text((W - margin - (d_bbox[2] - d_bbox[0]), 80), date_str, font=f_date, fill=(203, 213, 225))
+
+    # Yo'nalish tegi
+    country_tag = data.get("country_tag", "SAYOHAT • TURIZM").upper()[:34]
+    draw.text((margin, 155), country_tag, font=f_tag, fill=pal["accent"])
+
+    # Asosiy sarlavha
+    headline = data.get("headline", "Sayohatchilar uchun muhim yangilik")
+    wrapped_title = textwrap.wrap(headline, width=26)[:3]
+    y_cursor = 205
+    for line in wrapped_title:
+        draw.text((margin, y_cursor), line, font=f_title, fill=(255, 255, 255))
+        y_cursor += 68
+
+    # Sarlavha ostidagi aksent chiziq
+    y_cursor += 14
+    draw.rounded_rectangle([margin, y_cursor, margin + 120, y_cursor + 8], radius=4, fill=pal["accent"])
+
+    # Markaziy ma'lumot kartasi
+    card_top = max(y_cursor + 45, 455)
+    card_bottom = 925
+    draw.rounded_rectangle(
+        [margin, card_top, W - margin, card_bottom],
+        radius=28,
+        fill=(*pal["card"], 235),
+        outline=(*pal["accent"], 90),
+        width=2,
+    )
+
+    points = data.get("key_points", [])[:3]
+    py = card_top + 46
+    for idx, pt in enumerate(points, start=1):
+        # Raqamli doira
+        draw.ellipse([margin + 36, py + 4, margin + 84, py + 52], fill=pal["accent"])
+        num_str = str(idx)
+        nb = draw.textbbox((0, 0), num_str, font=f_num)
+        draw.text(
+            (margin + 60 - (nb[2] - nb[0]) // 2, py + 11),
+            num_str,
+            font=f_num,
+            fill=pal["badge_text"],
+        )
+
+        # Punkt matni
+        pt_lines = textwrap.wrap(pt, width=34)[:2]
+        line_y = py + 4
+        for pl in pt_lines:
+            draw.text((margin + 108, line_y), pl, font=f_point, fill=(241, 245, 249))
+            line_y += 42
+        py += 135
+
+    # Pastki brending qismi
+    draw.line([(margin, 965), (W - margin, 965)], fill=(255, 255, 255, 45), width=2)
+    draw.text((margin, 992), "@yordammarkaz", font=f_brand, fill=(255, 255, 255))
+
+    sub_txt = "Sayohat va viza yangiliklari"
+    sb = draw.textbbox((0, 0), sub_txt, font=f_sub)
+    draw.text((W - margin - (sb[2] - sb[0]), 997), sub_txt, font=f_sub, fill=(148, 163, 184))
+
+    img.convert("RGB").save(output_path, "PNG", optimize=True)
+
+
+def sanitize_telegram_html(text: str) -> str:
+    text = re.sub(r"<br\s*/?>", "\n", text, flags=re.IGNORECASE)
+    text = re.sub(r"</?p>", "\n", text, flags=re.IGNORECASE)
+    # Ruxsat etilmagan teglarni tozalash
+    text = re.sub(r"<(?!/?(b|i|u|s|a|code|pre)\b)[^>]+>", "", text)
+    text = re.sub(r"\n{3,}", "\n\n", text).strip()
+    return text
+
+
+def send_to_telegram(image_path: str, post_text: str) -> None:
+    clean_text = sanitize_telegram_html(post_text)
+    footer = f'\n\n👉 <a href="{CHANNEL_LINK}">@yordammarkaz</a>'
+    max_body_len = 1015 - len(footer)
+
+    if len(clean_text) > max_body_len:
+        clean_text = clean_text[:max_body_len].rsplit(" ", 1)[0] + "..."
+
+    caption = clean_text + footer
+
+    url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendPhoto"
+    with open(image_path, "rb") as photo:
+        resp = requests.post(
+            url,
+            data={
+                "chat_id": TARGET_CHANNEL,
+                "caption": caption,
+                "parse_mode": "HTML",
+            },
+            files={"photo": photo},
+            timeout=30,
+        )
+    if not resp.ok:
+        raise RuntimeError(f"Telegram API xatosi: {resp.status_code} - {resp.text}")
+
+
+def main():
+    news_items = gather_all_news()
+    if not news_items:
+        raise RuntimeError("Manbalardan yangi xabarlar olinmadi.")
+
+    history = load_history()
+    ai_result = generate_post_with_gemini(news_items, history)
+
+    create_infographic(ai_result, IMAGE_PATH)
+    send_to_telegram(IMAGE_PATH, ai_result["telegram_post"])
+    save_history(history, ai_result.get("topic_summary", ai_result.get("headline", "")))
+    print("Post muvaffaqiyatli e'lon qilindi:", ai_result.get("headline"))
+
+
+if __name__ == "__main__":
+    main()
