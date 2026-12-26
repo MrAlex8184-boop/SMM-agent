@@ -1,32 +1,188 @@
 [
-  "Shvetsariya Shengen turistik vizasini (C toifasi) rasmiylashtirish tartibi va hujjatlar ro'yxati",
-  "Sayohat agentliklarining bugungi eng qaynoq yo'nalishlari va narxlari dayjesti",
-  "Chexiya Shengen turistik vizasini (C toifasi) rasmiylashtirish tartibi va hujjatlar ro'yxati",
-  "Dunyoning go'zal go'shalariga ertalabki eng qaynoq turpaketlar saralasi",
-  "Italiya Shengen turistik vizasini (C toifasi) rasmiylashtirish tartibi va talab etiladigan hujjatlar",
-  "Bugungi eng manfaatli va hamyonbop sayohat turlari",
-  "Ispaniya Shengen turistik vizasi",
-  "O'zbekistonlik sayyohlar uchun qulay narxdagi ertalabki qaynoq turlar to'plami",
-  "Germaniya Shengen turistik va biznes vizasi",
-  "Xorijiy o'lkalarga eng qulay ertalabki qaynoq sayohat paketlari to'plami",
-  "Fransiya Shengen turistik vizasini rasmiylashtirish tartibi va hujjatlar ro'yxati",
-  "Sayohat agentliklarining eng so'nggi hamyonbop qaynoq turlari sharhi",
-  "Niderlandiya Shengen turistik vizasini rasmiylashtirish tartibi va hujjatlar ro'yxati",
-  "Taniqli sayohat agentliklaridan bugungi eng manfaatli qaynoq turpaketlar dayjesti",
-  "AQSH B1/B2 turistik va biznes vizasini rasmiylashtirish tartibi va talab etiladigan hujjatlar",
-  "Xorijiy kurortlarga ertalabki qaynoq turpaketlar saralasi",
-  "Janubiy Koreya C-3-9 turistik vizasini rasmiylashtirish tartibi va talab etiladigan hujjatlar",
-  "Mashhur xorijiy yo'nalishlar bo'yicha eng manfaatli qaynoq turlar saralasi",
-  "Braziliya turistik vizasini (VIVIS) rasmiylashtirish tartibi va talab etiladigan hujjatlar",
-  "Turli agentliklarning eng maqbul ertalabki sayohat takliflari sharhi",
-  "Kanada turistik vizasini (Visitor Visa) rasmiylashtirish tartibi va kerakli hujjatlar",
-  "O'zbekiston turoperatorlaridan bugungi eng sara qaynoq turpaketlar saralasi",
-  "Xitoy biznes vizasi (M)",
-  "Dunyo bo'ylab mashhur kurort va shaharlarga arzon ertalabki sayohat takliflari",
-  "BAA 30 kunlik turistik vizasini rasmiylashtirish tartibi va hujjatlar ro'yxati",
-  "Taniqli turoperatorlardan bugungi eng manfaatli qaynoq sayohat takliflari to'plami",
-  "Yaponiya turistik vizasini rasmiylashtirish tartibi, kerakli hujjatlar ro'yxati va konsullik talablari",
-  "Turli turoperatorlardan bugungi eng sara qaynoq sayohat paketlari to'plami",
-  "Singapur turistik vizasini (eVisa) rasmiylashtirish tartibi, talab etiladigan hujjatlar va to'lovlar",
-  "Yetakchi sayohat agentliklarining ertalabki eng qaynoq turpaketlari sharhi"
+  {
+    "topic": "Yangi yil va yanvar oyi uchun Malayziya, Shri-Lanka, BAA, Turkiya hamda Misr yo'nalishlaridagi saralangan turlar",
+    "category": "tours",
+    "mode": "tours",
+    "date": "2026-12-26"
+  },
+  {
+    "topic": "Shvetsariya Shengen turistik vizasini (C toifasi) rasmiylashtirish tartibi va hujjatlar ro'yxati",
+    "category": "legacy",
+    "mode": "unknown",
+    "date": ""
+  },
+  {
+    "topic": "Sayohat agentliklarining bugungi eng qaynoq yo'nalishlari va narxlari dayjesti",
+    "category": "legacy",
+    "mode": "unknown",
+    "date": ""
+  },
+  {
+    "topic": "Chexiya Shengen turistik vizasini (C toifasi) rasmiylashtirish tartibi va hujjatlar ro'yxati",
+    "category": "legacy",
+    "mode": "unknown",
+    "date": ""
+  },
+  {
+    "topic": "Dunyoning go'zal go'shalariga ertalabki eng qaynoq turpaketlar saralasi",
+    "category": "legacy",
+    "mode": "unknown",
+    "date": ""
+  },
+  {
+    "topic": "Italiya Shengen turistik vizasini (C toifasi) rasmiylashtirish tartibi va talab etiladigan hujjatlar",
+    "category": "legacy",
+    "mode": "unknown",
+    "date": ""
+  },
+  {
+    "topic": "Bugungi eng manfaatli va hamyonbop sayohat turlari",
+    "category": "legacy",
+    "mode": "unknown",
+    "date": ""
+  },
+  {
+    "topic": "Ispaniya Shengen turistik vizasi",
+    "category": "legacy",
+    "mode": "unknown",
+    "date": ""
+  },
+  {
+    "topic": "O'zbekistonlik sayyohlar uchun qulay narxdagi ertalabki qaynoq turlar to'plami",
+    "category": "legacy",
+    "mode": "unknown",
+    "date": ""
+  },
+  {
+    "topic": "Germaniya Shengen turistik va biznes vizasi",
+    "category": "legacy",
+    "mode": "unknown",
+    "date": ""
+  },
+  {
+    "topic": "Xorijiy o'lkalarga eng qulay ertalabki qaynoq sayohat paketlari to'plami",
+    "category": "legacy",
+    "mode": "unknown",
+    "date": ""
+  },
+  {
+    "topic": "Fransiya Shengen turistik vizasini rasmiylashtirish tartibi va hujjatlar ro'yxati",
+    "category": "legacy",
+    "mode": "unknown",
+    "date": ""
+  },
+  {
+    "topic": "Sayohat agentliklarining eng so'nggi hamyonbop qaynoq turlari sharhi",
+    "category": "legacy",
+    "mode": "unknown",
+    "date": ""
+  },
+  {
+    "topic": "Niderlandiya Shengen turistik vizasini rasmiylashtirish tartibi va hujjatlar ro'yxati",
+    "category": "legacy",
+    "mode": "unknown",
+    "date": ""
+  },
+  {
+    "topic": "Taniqli sayohat agentliklaridan bugungi eng manfaatli qaynoq turpaketlar dayjesti",
+    "category": "legacy",
+    "mode": "unknown",
+    "date": ""
+  },
+  {
+    "topic": "AQSH B1/B2 turistik va biznes vizasini rasmiylashtirish tartibi va talab etiladigan hujjatlar",
+    "category": "legacy",
+    "mode": "unknown",
+    "date": ""
+  },
+  {
+    "topic": "Xorijiy kurortlarga ertalabki qaynoq turpaketlar saralasi",
+    "category": "legacy",
+    "mode": "unknown",
+    "date": ""
+  },
+  {
+    "topic": "Janubiy Koreya C-3-9 turistik vizasini rasmiylashtirish tartibi va talab etiladigan hujjatlar",
+    "category": "legacy",
+    "mode": "unknown",
+    "date": ""
+  },
+  {
+    "topic": "Mashhur xorijiy yo'nalishlar bo'yicha eng manfaatli qaynoq turlar saralasi",
+    "category": "legacy",
+    "mode": "unknown",
+    "date": ""
+  },
+  {
+    "topic": "Braziliya turistik vizasini (VIVIS) rasmiylashtirish tartibi va talab etiladigan hujjatlar",
+    "category": "legacy",
+    "mode": "unknown",
+    "date": ""
+  },
+  {
+    "topic": "Turli agentliklarning eng maqbul ertalabki sayohat takliflari sharhi",
+    "category": "legacy",
+    "mode": "unknown",
+    "date": ""
+  },
+  {
+    "topic": "Kanada turistik vizasini (Visitor Visa) rasmiylashtirish tartibi va kerakli hujjatlar",
+    "category": "legacy",
+    "mode": "unknown",
+    "date": ""
+  },
+  {
+    "topic": "O'zbekiston turoperatorlaridan bugungi eng sara qaynoq turpaketlar saralasi",
+    "category": "legacy",
+    "mode": "unknown",
+    "date": ""
+  },
+  {
+    "topic": "Xitoy biznes vizasi (M)",
+    "category": "legacy",
+    "mode": "unknown",
+    "date": ""
+  },
+  {
+    "topic": "Dunyo bo'ylab mashhur kurort va shaharlarga arzon ertalabki sayohat takliflari",
+    "category": "legacy",
+    "mode": "unknown",
+    "date": ""
+  },
+  {
+    "topic": "BAA 30 kunlik turistik vizasini rasmiylashtirish tartibi va hujjatlar ro'yxati",
+    "category": "legacy",
+    "mode": "unknown",
+    "date": ""
+  },
+  {
+    "topic": "Taniqli turoperatorlardan bugungi eng manfaatli qaynoq sayohat takliflari to'plami",
+    "category": "legacy",
+    "mode": "unknown",
+    "date": ""
+  },
+  {
+    "topic": "Yaponiya turistik vizasini rasmiylashtirish tartibi, kerakli hujjatlar ro'yxati va konsullik talablari",
+    "category": "legacy",
+    "mode": "unknown",
+    "date": ""
+  },
+  {
+    "topic": "Turli turoperatorlardan bugungi eng sara qaynoq sayohat paketlari to'plami",
+    "category": "legacy",
+    "mode": "unknown",
+    "date": ""
+  },
+  {
+    "topic": "Singapur turistik vizasini (eVisa) rasmiylashtirish tartibi, talab etiladigan hujjatlar va to'lovlar",
+    "category": "legacy",
+    "mode": "unknown",
+    "date": ""
+  },
+  {
+    "topic": "Yetakchi sayohat agentliklarining ertalabki eng qaynoq turpaketlari sharhi",
+    "category": "legacy",
+    "mode": "unknown",
+    "date": ""
+  }
 ]
