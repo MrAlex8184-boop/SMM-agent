@@ -31,6 +31,8 @@ HISTORY_FILE = "history.json"
 IMAGE_PATH = "poster.png"
 PHOTO_DIR = "source_photos"
 
+SEARCH_QUOTA_EXHAUSTED = False
+
 VISA_CHANNELS = [
     "grandviza", "americauz_vc", "visalab_uz", "visacentuz", "visa4you_uz",
     "VisaInfoUz", "mirmuhammad_ergashev", "getvisauzb", "yevropa_orzusi",
@@ -51,7 +53,6 @@ TOUR_CHANNELS = [
     "uzbektourismofficial", "SamarkandTourism_Official",
 ]
 
-# "ish haqi" va "oylik maosh" bloklanmaydi — faqat ishga joylashish/vakansiya va ziyorat bloklanadi
 BLOCKED_REGEX = re.compile(
     r"\b(vakansiya\w*|ish\s+o['‘]rin\w*|ishchi\s+kerak|xodim\s+kerak|"
     r"xususiy\s+bandlik\w*|xba|mavsumiy\s+ish\w*|eps[\s-]?topik|"
@@ -62,7 +63,6 @@ BLOCKED_REGEX = re.compile(
     flags=re.IGNORECASE,
 )
 
-# Hozirgi ma'lum eskirgan faktlarni ushlash uchun qo'shimcha himoya
 OUTDATED_UK_TLS_REGEX = re.compile(
     r"(?:\buk\b|buyuk\s+britaniya|britaniya|angliya).{0,100}\b(?:tlscontact|tls\s*contact|tlc)\b"
     r"|\b(?:tlscontact|tls\s*contact|tlc)\b.{0,100}(?:\buk\b|buyuk\s+britaniya|britaniya|angliya)",
@@ -76,10 +76,10 @@ VISA_RUBRICS = {
         "guide": (
             "DV Lottery (Green Card), UK, AQSH, Shengen, Yaponiya, Braziliya, Meksika, Koreya yoki "
             "vizasiz rejim bo'yicha ENG SO'NGGI real yangilik va o'zgarishlarni yorit. Agar muhim, "
-            "tasdiqlangan yangilik bo'lmasa should_publish=false qaytar!"
+            "tasdiqlangan yangilik bo'lmasa should_publish=false qaytar va skip_reason yoz."
         ),
         "search_hint": (
-            "O'zbekiston fuqarolari uchun eng so'nggi rasmiy viza yangiliklari (DV-2027 Green Card sudi va holati, "
+            "O'zbekiston fuqarolari uchun eng so'nggi rasmiy viza yangiliklari (DV-2027 Green Card holati, "
             "UK VFS Global va eVisa, AQSH B1/B2, Shengen EES/ETIAS va to'lovlar, Yaponiya, Braziliya, Meksika e-viza)."
         ),
     },
@@ -87,9 +87,9 @@ VISA_RUBRICS = {
         "badge": "RASMIY DAROMAD",
         "title": "Rasmiy ish haqi, daromad isboti va ma'lumotnomalar",
         "guide": (
-            "Sayyohlik/biznes viza uchun 'rasmiy ish haqi' nima, u qanday olinadi/tasdiqlanadi, "
-            "ish joyidan ma'lumotnoma (qanday bandlar bo'lishi shart), my.gov.uz daromad ma'lumotnomasi, "
-            "yoki frilanser/YATT/uy bekasi o'z daromadini qanday ko'rsatishi haqida amaliy, tushunarli post yoz."
+            "Sayyohlik/biznes viza uchun 'rasmiy ish haqi' nima, u qanday olinadi va tasdiqlanadi, "
+            "ish joyidan ma'lumotnomada qanday bandlar bo'lishi shart, my.gov.uz daromad ma'lumotnomasi "
+            "yoki o'zini o'zi band qilgan/YATT shaxslar daromadini qanday ko'rsatishi haqida amaliy, tushunarli post yoz."
         ),
         "search_hint": (
             "O'zbekiston viza uchun rasmiy ish haqi my.gov.uz daromad ma'lumotnomasi ish joyidan spravka "
@@ -100,10 +100,10 @@ VISA_RUBRICS = {
         "badge": "BANK VA KARTALAR",
         "title": "Bank kartalari, Visa/Mastercard va moliyaviy kafolat",
         "guide": (
-            "Viza topshirish va chet elga sayohat uchun qaysi bank kartasi (Uzcard/Humo vs Visa/Mastercard), "
-            "karta darajasi, xalqaro to'lov, bank ko'chirmasi (bank statement) qoldig'i va oylik aylanmasi "
-            "qanday tayyorlanishi kerakligi haqida foydali taqqoslama/qo'llanma yoz. Aniq bank nomini "
-            "faqat tasdiqlangan bo'lsa yoz, aks holda umumiy mezonlar (komissiya, 3DS, valyuta, limit) bo'yicha yoz."
+            "Viza topshirish va chet elga sayohat uchun qaysi karta turi qulay (Uzcard/Humo vs Visa/Mastercard), "
+            "xalqaro to'lov/3D-Secure, bank ko'chirmasi (bank statement) qoldig'i va oylik aylanmasi "
+            "qanday tayyorlanishi kerakligi haqida foydali qo'llanma yoz. Tekshirilmagan aniq bank tariflarini o'ylab topma — "
+            "umumiy va amaliy mezonlar bo'yicha yoz."
         ),
         "search_hint": (
             "O'zbekiston sayohat uchun qaysi Visa Mastercard bank karta yaxshi viza uchun bank vypiska talablari 2026."
@@ -113,9 +113,9 @@ VISA_RUBRICS = {
         "badge": "VIZA REYTINGI",
         "title": "Qaysi davlat vizasi oson, qaysi Shengen qiyin?",
         "guide": (
-            "O'zbekiston fuqarolari uchun qaysi davlatlarga viza olish osonroq (yoki e-viza/vizasiz) "
-            "va qaysi Shengen/Yevropa davlatlarida rad etish foizi yoki navbat qiyinroq ekanini "
-            "sifatli solishtirma ro'yxat qilib tushuntir."
+            "O'zbekiston fuqarolari uchun qaysi davlatlarga viza olish osonroq (vizasiz yoki e-viza yo'nalishlari) "
+            "va qaysi Shengen/Yevropa davlatlarida navbat yoki talablar qiyinroq ekanini "
+            "amaliy solishtirma ro'yxat qilib tushuntir. Aniq tasdiqlanmagan rad foizlarini o'ylab topma."
         ),
         "search_hint": (
             "O'zbekiston fuqarolari uchun eng oson viza beradigan davlatlar va eng qiyin Shengen davlatlari 2025 2026."
@@ -125,9 +125,9 @@ VISA_RUBRICS = {
         "badge": "SAYOHAT TARIXI",
         "title": "Sayohat tarixi nima va hujjatlarni qanday yig'ish kerak?",
         "guide": (
-            "Sayohat tarixi (travel history) nima, noldan uni qaysi yo'nalishlar bilan to'g'ri shakllantirish "
+            "Sayohat tarixi (travel history) nima, uni noldan qaysi qulay yo'nalishlar bilan to'g'ri shakllantirish "
             "mumkin, hamda viza uchun asosiy hujjatlar chek-listi (pasport muddati, sug'urta, bron, "
-            "tarjima/notarius, bog'liqlik hujjatlari) haqida amaliy qo'llanma yoz."
+            "tarjima/notarius, vatanga bog'liqlik hujjatlari) haqida amaliy qo'llanma yoz."
         ),
         "search_hint": (
             "sayohat tarixi nima qanday qilinadi O'zbekiston vizasiz davlatlar viza hujjatlar ro'yxati 2026."
@@ -138,8 +138,8 @@ VISA_RUBRICS = {
         "title": "UK, AQSH, Shengen, Yaponiya, Braziliya, Meksika — xatolar va sirlar",
         "guide": (
             "Yuqoridagi asosiy davlatlardan biri (so'nggi postlarda takrorlanmaganini) bo'yicha "
-            "rad javobining keng tarqalgan sabablari, intervyu savollari yoki yangilangan topshirish "
-            "tartibini yoz. MUHIM: UK vizasi O'zbekistonda VFS Global orqali olinadi (TLScontact emas!)."
+            "rad javobining keng tarqalgan sabablari, intervyu savollari yoki hujjat topshirishdagi "
+            "muhim xatolarni tushuntir. MUHIM: UK vizasi O'zbekistonda VFS Global orqali olinadi (TLScontact emas!)."
         ),
         "search_hint": (
             "UK VFS Global Uzbekistan eVisa OR US B1/B2 interview OR Japan Mexico Brazil visa Uzbekistan 2026."
@@ -147,11 +147,26 @@ VISA_RUBRICS = {
     },
 }
 
+EDU_RUBRIC_KEYS = [
+    "income_employment",
+    "bank_cards_finance",
+    "easy_vs_hard",
+    "travel_history_docs",
+    "country_guide_mistakes",
+]
+
+# Faqat viza mavzusidagi haqiqiy yangilik/o'zgarish xabarlarini aniqlash (narx/to'lov kabi oddiy so'zlarsiz)
+VISA_SCOPE_REGEX = re.compile(
+    r"\b(viza\w*|visa\w*|shengen\w*|schengen\w*|elchixona\w*|konsul\w*|"
+    r"green\s*card|grin\s*karta|dv[\s-]?202\d|vfs\s*global|tlscontact|tls\s*contact|"
+    r"e[\s-]?visa|e[\s-]?ta|ees|etias|vizasiz|b1/b2|ds[\s-]?160)\b",
+    flags=re.IGNORECASE,
+)
+
 NEWS_KEYWORDS_REGEX = re.compile(
-    r"\b(yangilik|o['‘]zgar\w*|qaror|sud\w*|bekor|to['‘]xtatil\w*|ochild\w*|boshland\w*|"
-    r"yangi\s+qoida|yangi\s+tartib|vfs\s*global|tlscontact|e[\s-]?visa|e[\s-]?ta|"
-    r"dv[\s-]?202\d|green\s*card|grin\s*karta|ees|etias|to['‘]lov\w*|narx\w*|"
-    r"vizasiz|elchixona|konsul\w*|rasmiy\s+xabar)\b",
+    r"\b(yangilik\w*|o['‘]zgar\w*|qaror\w*|sud\w*|bekor\s+qil\w*|to['‘]xtatil\w*|"
+    r"ochild\w*|boshland\w*|yangi\s+qoida\w*|yangi\s+tartib\w*|rasmiy\s+xabar\w*|"
+    r"dv[\s-]?202\d|green\s*card|grin\s*karta|ees|etias)\b",
     flags=re.IGNORECASE,
 )
 
@@ -174,11 +189,6 @@ DOMAIN_REGEX = re.compile(
 )
 
 SYSTEM_USERNAMES = {"yordammarkaz"}
-OFFICIAL_SAFE_DOMAINS = {
-    "gov.uk", "vfsglobal.com", "travel.state.gov", "ustraveldocs.com",
-    "my.gov.uz", "tlscontact.com", "vfsglobal.uz", "evisa.gov.tr",
-    "t.me", "uzairways.com",
-}
 
 
 def today_uz_str() -> str:
@@ -200,7 +210,6 @@ def has_outdated_uk_tls(text: str) -> bool:
     t = text or ""
     if not OUTDATED_UK_TLS_REGEX.search(t):
         return False
-    # Faqat "avval TLScontact edi, hozir VFS Global" mazmunidagi to'g'ri izohlarga ruxsat beramiz
     low = t.lower()
     if "vfs" in low and any(w in low for w in ("avval", "ilgari", "oldin", "o'tgan", "o‘tgan", "o'zgargan", "o‘zgargan", "emas")):
         return False
@@ -226,7 +235,6 @@ def extract_contacts(text: str) -> dict:
             if len(key) < 4 or key in seen_keys:
                 continue
             seen_keys.add(key)
-            # Chiroyli ko'rinishga keltirish
             phones.append(re.sub(r"\s+", " ", val).strip(" ,.;:()-"))
 
     usernames = []
@@ -254,7 +262,6 @@ def extract_contacts(text: str) -> dict:
 
 
 def format_verified_contact(src: dict) -> str:
-    """Faqat aniq shu manba post yoki kanalning o'zidan tasdiqlangan kontakt qaytaradi."""
     mc = src.get("contacts", {})
     cc = src.get("channel_contacts", {})
     parts = []
@@ -293,7 +300,6 @@ def collect_allowed_contacts(selected_sources: list[dict]) -> dict:
 
 
 def sanitize_unauthorized_contacts(text: str, allowed: dict) -> str:
-    """AI o'ylab topgan begona telefon raqam va @username'larni deterministik olib tashlaydi."""
     out = text or ""
     allowed_phones = allowed.get("phone_keys", set())
     allowed_users = allowed.get("usernames", set())
@@ -317,7 +323,6 @@ def sanitize_unauthorized_contacts(text: str, allowed: dict) -> str:
         return ""
 
     out = USERNAME_REGEX.sub(_check_user, out)
-    # Tozalashdan keyin qolgan bo'sh qavslar/ortiqcha belgilarni tartiblash
     out = re.sub(r"\(\s*\)|\[\s*\]", "", out)
     out = re.sub(r"[ \t]{2,}", " ", out)
     out = re.sub(r" ?\| ?\n", "\n", out)
@@ -335,8 +340,7 @@ def validate_image_file(path: str) -> bool:
             w, h = img.size
             if w < 300 or h < 200:
                 return False
-            ratio = max(w / h, h / w)
-            return ratio <= 4.0
+            return max(w / h, h / w) <= 4.0
     except Exception:
         return False
 
@@ -600,37 +604,31 @@ def save_history(history: list[dict], topic: str, category: str, mode: str) -> N
         json.dump(([entry] + history)[:40], f, ensure_ascii=False, indent=2)
 
 
-def choose_visa_rubric(history: list[dict], all_sources: list[dict]) -> str:
-    """So'nggi yangilik bo'lsa uni oladi, aks holda eng kam chiqqan foydali mavzuni tanlaydi."""
+def get_ordered_edu_rubrics(history: list[dict]) -> list[str]:
     visa_hist = [h for h in history if h.get("mode") in ("visa", "unknown")]
-    recent_cats = [h.get("category") for h in visa_hist[:4]]
-    has_fresh_news = any(
-        s.get("age_hours", 99) <= 48 and NEWS_KEYWORDS_REGEX.search(s.get("text", ""))
-        for s in all_sources
-    )
-
-    if has_fresh_news and (not recent_cats or recent_cats[0] != "news_updates"):
-        return "news_updates"
-
-    edu_keys = [
-        "income_employment",
-        "bank_cards_finance",
-        "easy_vs_hard",
-        "travel_history_docs",
-        "country_guide_mistakes",
-    ]
-    # Oxirgi ishlatilgan vaqtga qarab eng eskisini tanlaymiz
     last_seen = {}
     for idx, h in enumerate(visa_hist):
         cat = h.get("category")
-        if cat in edu_keys and cat not in last_seen:
+        if cat in EDU_RUBRIC_KEYS and cat not in last_seen:
             last_seen[cat] = idx
-    edu_keys.sort(key=lambda k: -last_seen.get(k, 999))
-    return edu_keys[0]
+    return sorted(EDU_RUBRIC_KEYS, key=lambda k: -last_seen.get(k, 999))
+
+
+def choose_visa_rubric(history: list[dict], all_sources: list[dict]) -> str:
+    visa_hist = [h for h in history if h.get("mode") in ("visa", "unknown")]
+    recent_cats = [h.get("category") for h in visa_hist[:4]]
+    has_fresh_visa_news = any(
+        s.get("age_hours", 99) <= 48
+        and VISA_SCOPE_REGEX.search(s.get("text", ""))
+        and NEWS_KEYWORDS_REGEX.search(s.get("text", ""))
+        for s in all_sources
+    )
+    if has_fresh_visa_news and (not recent_cats or recent_cats[0] != "news_updates"):
+        return "news_updates"
+    return get_ordered_edu_rubrics(history)[0]
 
 
 def get_gemini_models() -> list[str]:
-    # 2026-yil oxiridagi faol Gemini modellari (gemini-2.5-flash deprecated bo'lgan)
     preferred = [
         "models/gemini-helium",
         "models/gemini-3.5-flash-lite",
@@ -670,10 +668,13 @@ def parse_json(raw: str) -> dict:
 
 
 def call_gemini_text(prompt: str, use_search: bool = False) -> str:
+    global SEARCH_QUOTA_EXHAUSTED
     payload = {"contents": [{"parts": [{"text": prompt}]}]}
     if use_search:
         payload["tools"] = [{"google_search": {}}]
-    err = None
+
+    errs = []
+    saw_429 = False
     for m in get_gemini_models()[:5]:
         try:
             r = requests.post(
@@ -682,7 +683,10 @@ def call_gemini_text(prompt: str, use_search: bool = False) -> str:
                 timeout=120,
             )
             if r.status_code in (400, 404, 429, 500, 503):
-                err = f"{m}: {r.status_code} {r.text[:160]}"
+                if r.status_code == 429:
+                    saw_429 = True
+                short_err = re.sub(r"\s+", " ", r.text)[:110]
+                errs.append(f"{m}:{r.status_code} ({short_err})")
                 continue
             r.raise_for_status()
             parts = r.json()["candidates"][0]["content"].get("parts", [])
@@ -691,17 +695,19 @@ def call_gemini_text(prompt: str, use_search: bool = False) -> str:
                 print(f"Gemini ishladi ({'search' if use_search else 'text'}): {m}")
                 return txt
         except Exception as e:
-            err = f"{m}: {e}"
-    raise RuntimeError(f"Gemini xatosi: {err}")
+            errs.append(f"{m}:{e}")
+
+    if use_search and saw_429:
+        SEARCH_QUOTA_EXHAUSTED = True
+    raise RuntimeError(" | ".join(errs) if errs else "Gemini javob bermadi")
 
 
 def call_gemini_json(prompt: str) -> dict:
-    # Yangi Gemini 3.5+/4 modellarida temperature deprecated — yubormaymiz
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {"responseMimeType": "application/json"},
     }
-    err = None
+    errs = []
     for m in get_gemini_models()[:5]:
         try:
             r = requests.post(
@@ -710,15 +716,16 @@ def call_gemini_json(prompt: str) -> dict:
                 timeout=120,
             )
             if r.status_code in (400, 404, 429, 500, 503):
-                err = f"{m}: {r.status_code} {r.text[:160]}"
+                short_err = re.sub(r"\s+", " ", r.text)[:110]
+                errs.append(f"{m}:{r.status_code} ({short_err})")
                 continue
             r.raise_for_status()
             txt = r.json()["candidates"][0]["content"]["parts"][0]["text"]
             print("Gemini JSON ishladi:", m)
             return parse_json(txt)
         except Exception as e:
-            err = f"{m}: {e}"
-    raise RuntimeError(f"Gemini JSON xatosi: {err}")
+            errs.append(f"{m}:{e}")
+    raise RuntimeError(" | ".join(errs) if errs else "Gemini JSON javob bermadi")
 
 
 def call_groq_json(prompt: str) -> dict:
@@ -752,8 +759,7 @@ def google_search_context(mode: str, rubric: str = "") -> str:
         hint = VISA_RUBRICS[rubric]["search_hint"]
         q = (
             f"Bugungi sana: {today}. Google Search orqali quyidagi mavzu bo'yicha O'zbekiston fuqarolari uchun "
-            f"ENG SO'NGGI va TASDIQLANGAN rasmiy ma'lumotlarni yig' (sanalari, to'lovlar va viza markazi nomlarini tekshir!):\n"
-            f"{hint}\n"
+            f"ENG SO'NGGI va TASDIQLANGAN rasmiy ma'lumotlarni yig':\n{hint}\n"
             f"Alohida tekshir: O'zbekistonda UK vizasi hozir VFS Global orqali olinadimi (TLScontact emas)? "
             f"DV-2027 ro'yxatga olish rasman ochilganmi yoki pauzadami? Shengen viza to'lovi qancha?"
         )
@@ -762,7 +768,7 @@ def google_search_context(mode: str, rubric: str = "") -> str:
         if len(txt) > 120 and not contains_blocked(txt):
             return txt[:3200]
     except Exception as e:
-        print("Google Search xatosi:", e)
+        print("Google Search o'tkazib yuborildi:", e)
     return ""
 
 
@@ -780,16 +786,17 @@ ERTALABKI "GORYACHIY TURLAR" postini tayyorla. {warn}
 QAT'IY QOIDALAR:
 1. Faqat haqiqiy, hozirgi dolzarb dam olish turlarini ol. Umra, Haj, ziyorat va ish vakansiyalarini QO'SHMA!
 2. 5 tagacha tur tanla (har biri BOSHQA-BOSHQA kanal/agentlikdan bo'lsin).
-3. ENG MUHIM: Har bir tur uchun "source_id" ni (masalan "P1", "W2") aniq ko'rsat! Agar taklif Google'dan olingan bo'lsa "source_id": "".
+3. Har bir tur uchun "source_id" ni (masalan "P1", "W2") aniq ko'rsat! Google'dan bo'lsa "source_id": "".
 4. HECH QANDAY telefon raqam yoki @username YOZMA! Kontaktlarni Python o'sha "source_id" dan avtomatik qo'shadi!
 5. "headline_top", "headline_accent", "subtitle" qisqa va professional bo'lsin.
-6. Agar bugun manbalarda tayinli va dolzarb tur bo'lmasa, "should_publish": false qaytar.
+6. Agar bugun manbalarda tayinli tur bo'lmasa, "should_publish": false va "skip_reason" qaytar.
 7. Takrorlama:
 {hist_txt}
 
 FAQAT JSON qaytar:
 {{
   "should_publish": true,
+  "skip_reason": "",
   "topic_summary": "qisqa mavzu",
   "headline_top": "BUGUNGI QAYNOQ",
   "headline_accent": "Turlar to'plami",
@@ -817,25 +824,39 @@ GOOGLE QIDIRUV (qo'shimcha):
 {g_txt}"""
 
     r_info = VISA_RUBRICS[rubric]
+    if rubric == "news_updates":
+        search_note = (
+            "DIQQAT: Google Search hozir mavjud emas (429). Faqat Telegram manbalarda aniq sana va rasmiy tafsiloti bor "
+            "muhim viza yangiligi bo'lsa yoz; aks holda should_publish=false va skip_reason qaytar."
+            if not g_res
+            else "Manbalar va Google Search ma'lumotlariga tayanib, faqat tasdiqlangan yangilikni yoz."
+        )
+    else:
+        search_note = (
+            "Bu DOIMIY FOYDALI AMALIY RUBRIKA: Telegram manbalardagi ma'lumotlardan ilhomlanib, "
+            "o'quvchiga haqiqatda foyda beradigan, aniq va strukturalangan post tayyorla (should_publish: true)."
+        )
+
     return f"""Sen @yordammarkaz kanalining professional viza eksperti va muharririsan. Bugungi sana: {today}.
 Bugungi rubrika: {r_info['badge']} — {r_info['title']}. {warn}
 
 VAZIFA: {r_info['guide']}
+{search_note}
 
 QAT'IY QOIDALAR:
 1. ESKI MA'LUMOT TAQIQLANADI! Masalan, Buyuk Britaniya (UK) vizasi O'zbekistonda HOZIR **VFS Global** orqali rasmiylashtiriladi (TLScontact EMAS — faqat Fransiya kabi ayrim Shengen davlatlari TLScontact'da!). DV-2027 ro'yxatga olish rasman ochilmagan bo'lsa "ochildi" dema!
-2. Agar manbalar eskirgan bo'lsa yoki bugun chiqarishga arziydigan, aniq va foydali post chiqmasa -> "should_publish": false qaytar. Bo'sh/siyqa gap yozishdan ko'ra post qilmaslik yaxshiroq!
-3. Manbalardan birortasiga tayanib yozsang, "source_id" ni (masalan "P2" yoki "W1") ko'rsat va agar o'sha postning rasmi (Rasm: BOR) mavzuga TO'G'RI kelsa va chiroyli/infografika bo'lsa "use_source_photo": true qil (begona/reklama rasmni qo'shma!).
-4. BEGONA TELEFON RAQAM VA @USERNAME YOZMA! Faqat tanlangan "source_id" da mavjud kontakt yoki rasmiy portal (gov.uk, vfsglobal.com, travel.state.gov, my.gov.uz) nomini yozishing mumkin.
-5. Yetakchi viza agentliklari uslubida yoz: kuchli sarlavha (hook), aniq raqamlar/punktlar, "•" bilan strukturalangan, foydali xulosa yoki saqlab qo'yishga chaqiriq.
-6. Ish vakansiyalari, ishchi vizalari, Umra/Haj haqida yozma (lekin "rasmiy ish haqi", "ish joyidan ma'lumotnoma" mavzularini bemalol yorit!).
-7. "post_text" uzunligi 650–860 belgi bo'lsin (880 dan oshmasin!), sof o'zbek tilida, faqat <b> va <i> teglari bilan (barcha teglarni yop!). Kanal havolasini oxiriga qo'shma (Python qo'shadi).
-8. Takrorlama:
+2. Manbalardan birortasiga tayanib yozsang, "source_id" ni (masalan "P2" yoki "W1") ko'rsat va agar o'sha postning rasmi (Rasm: BOR) mavzuga TO'G'RI kelsa va chiroyli bo'lsa "use_source_photo": true qil (begona/reklama rasmni qo'shma!).
+3. BEGONA TELEFON RAQAM VA @USERNAME YOZMA! Faqat tanlangan "source_id" dagi kontakt yoki rasmiy portal (gov.uk, vfsglobal.com, travel.state.gov, my.gov.uz) nomini yozishing mumkin.
+4. Yetakchi viza agentliklari uslubida yoz: kuchli sarlavha (hook), aniq punktlar ("•"), foydali xulosa yoki saqlab qo'yishga chaqiriq.
+5. Ish vakansiyalari, ishchi vizalari, Umra/Haj haqida yozma ("rasmiy ish haqi", "ish joyidan ma'lumotnoma" mavzularini bemalol yorit!).
+6. "post_text" uzunligi 650–860 belgi bo'lsin (880 dan oshmasin!), sof o'zbek tilida, faqat <b> va <i> teglari bilan (barcha teglarni yop!). Kanal havolasini oxiriga qo'shma (Python qo'shadi).
+7. Takrorlama:
 {hist_txt}
 
 FAQAT JSON qaytar:
 {{
   "should_publish": true,
+  "skip_reason": "",
   "category": "{rubric}",
   "source_id": "",
   "use_source_photo": false,
@@ -860,12 +881,15 @@ USERBOT KANALLAR (USTUVOR):
 OCHIQ KANALLAR:
 {pub_txt}
 
-GOOGLE QIDIRUV (TASDIQLANGAN):
+GOOGLE QIDIRUV:
 {g_txt}"""
 
 
 def verify_and_fix_visa_post(draft: dict) -> dict:
-    """Google Search grounding bilan postdagi har bir faktni bugungi sana bo'yicha tekshiradi."""
+    if SEARCH_QUOTA_EXHAUSTED:
+        print("Fakt-tekshiruv (Google Search): kvota tugagan (429), ichki tekshiruvlar qo'llanadi.")
+        return draft
+
     today = today_uz_str()
     prompt = f"""Bugungi sana: {today}. Sen qat'iy fakt-chek muharririsan.
 Google Search orqali quyidagi viza postidagi BARCHA faktlarni (viza markazi nomi, to'lovlar, muddatlar,
@@ -879,10 +903,10 @@ Qoralama:
 
 Vazifang:
 1. Agar hammasi dolzarb va to'g'ri bo'lsa -> verdict: "PASS"
-2. Agar biror fakt eskirgan yoki xato bo'lsa (masalan UK uchun TLScontact yozilgan bo'lsa) -> verdict: "FIX" va tuzatilgan variantlarni ber.
-3. Agar postning asosiy g'oyasi butunlay yolg'on, eskirgan yoki bugun chiqarishga arzimaydigan bo'lsa -> verdict: "SKIP".
+2. Agar biror fakt eskirgan yoki xato bo'lsa -> verdict: "FIX" va tuzatilgan variantlarni ber.
+3. Agar postning asosiy g'oyasi butunlay yolg'on yoki eskirgan bo'lsa -> verdict: "SKIP".
 
-FAQAT quyidagi JSON formatda qaytar (boshqa matn yozma!):
+FAQAT JSON qaytar:
 {{
   "verdict": "PASS",
   "issues": [],
@@ -987,12 +1011,10 @@ def _ascii_safe_label(text: str) -> str:
     out = text or ""
     for k, v in rep.items():
         out = out.replace(k, v)
-    # DejaVu fontda chiqmaydigan kamyob emojilarni olib tashlash
     return re.sub(r"[^\x20-\x7E\u00C0-\u024F\u0400-\u04FF]", "", out).strip()
 
 
 def brand_source_image(src_path: str, out_path: str, badge_text: str, source_label: str = "") -> str:
-    """Asl kanal rasmini kesmasdan va matnini yopmasdan @yordammarkaz ramkasiga soladi."""
     with Image.open(src_path) as raw:
         img = ImageOps.exif_transpose(raw).convert("RGB")
 
@@ -1012,7 +1034,6 @@ def brand_source_image(src_path: str, out_path: str, badge_text: str, source_lab
     canvas = Image.new("RGB", (canvas_w, canvas_h), (15, 23, 42))
     draw = ImageDraw.Draw(canvas)
 
-    # Rasm joylashadigan karta foni
     paste_x = (canvas_w - new_w) // 2
     paste_y = header_h + 12
     draw.rounded_rectangle(
@@ -1022,7 +1043,6 @@ def brand_source_image(src_path: str, out_path: str, badge_text: str, source_lab
     )
     canvas.paste(resized, (paste_x, paste_y))
 
-    # Tepada brend va kategoriya yorlig'i
     f_brand = _load_font(26, bold=True)
     f_badge = _load_font(22, bold=True)
     f_foot = _load_font(20, bold=False)
@@ -1034,7 +1054,6 @@ def brand_source_image(src_path: str, out_path: str, badge_text: str, source_lab
     draw.rounded_rectangle([bx1, 18, canvas_w - pad, 56], radius=18, fill=(14, 165, 233))
     draw.text((bx1 + 17, 24), badge, font=f_badge, fill=(255, 255, 255))
 
-    # Pastda manba va sana
     foot_left = _ascii_safe_label(source_label) if source_label else f"Sana: {today_uz_str()}"
     max_foot_w = canvas_w - 2 * pad - 240
     while foot_left and draw.textlength(foot_left, font=f_foot) > max_foot_w:
@@ -1132,50 +1151,39 @@ def main():
         sources_map = {s["id"]: s for s in all_sources}
         history = load_history()
 
-        rubric = ""
-        if mode == "visa":
-            rubric = choose_visa_rubric(history, all_sources)
-            print(f"Tanlangan viza rubrikasi: {rubric} ({VISA_RUBRICS[rubric]['title']})")
-
-        g_res = google_search_context(mode, rubric)
-        if not all_sources and not g_res:
-            print("Bugun manbalardan yangi ma'lumot olinmadi — post qilinmaydi.")
-            return
-
-        warn = ""
-        res = None
-        for _ in range(2):
-            prompt = build_prompt(mode, rubric, priv, pub, g_res, history, warn)
-            cand = generate_json(prompt)
-            if cand.get("should_publish") is False:
-                print("AI qarori: bugun chiqarishga arziydigan post yo'q — o'tkazib yuborildi.")
-                return
-            check_text = json.dumps(cand, ensure_ascii=False)
-            if contains_blocked(check_text):
-                warn = "DIQQAT: Taqiqlangan mavzu (ish vakansiyasi/ishchi viza/Umra/Haj) uchradi, boshqa sof mavzu tanla!"
-                continue
-            res = cand
-            break
-
-        if not res:
-            print("Mos va toza mavzu topilmadi — post qilinmaydi.")
-            return
-
         if mode == "tours":
-            tours = res.get("tours", [])
-            if not tours:
+            g_res = google_search_context(mode)
+            if not all_sources and not g_res:
+                print("Bugun manbalardan yangi ma'lumot olinmadi — post qilinmaydi.")
+                return
+
+            warn = ""
+            res = None
+            for _ in range(2):
+                prompt = build_prompt(mode, "", priv, pub, g_res, history, warn)
+                cand = generate_json(prompt)
+                if cand.get("should_publish") is False:
+                    print(f"AI qarori (tours): o'tkazib yuborildi — {cand.get('skip_reason', '')}")
+                    return
+                if contains_blocked(json.dumps(cand, ensure_ascii=False)):
+                    warn = "DIQQAT: Taqiqlangan mavzu uchradi, boshqa sof dam olish turini tanla!"
+                    continue
+                res = cand
+                break
+
+            if not res or not res.get("tours"):
                 print("Turlar ro'yxati bo'sh — post qilinmaydi.")
                 return
 
-            body, selected_sources = build_tours_caption(res, sources_map)
-            # Agar 2+ turda asl Telegram rasmi bo'lsa -> chiroyli brendlangan albom qilib yuboramiz
+            body, _ = build_tours_caption(res, sources_map)
             framed_paths = []
-            for idx, t in enumerate(tours[:5], start=1):
+            tours_list = res.get("tours", [])[:5]
+            for idx, t in enumerate(tours_list, start=1):
                 src = sources_map.get(str(t.get("source_id", "")).strip())
                 if src and src.get("photo_path") and os.path.exists(src["photo_path"]):
                     out_p = os.path.join(PHOTO_DIR, f"framed_tour_{idx}.jpg")
                     label = f"{t.get('operator', '')} | {t.get('price', '')}".strip(" |")
-                    brand_source_image(src["photo_path"], out_p, f"{idx}/{len(tours[:5])} • {t.get('country', 'TUR')}", label)
+                    brand_source_image(src["photo_path"], out_p, f"{idx}/{len(tours_list)} • {t.get('country', 'TUR')}", label)
                     framed_paths.append(out_p)
 
             sent = False
@@ -1187,21 +1195,54 @@ def main():
 
             save_history(history, res.get("topic_summary", "tours"), "tours", "tours")
             print(f"Muvaffaqiyatli yuklandi (tours | albom rasmlar: {len(framed_paths)}): {res.get('topic_summary')}")
+            return
 
-        else:
-            # 2-bosqich: Google Search orqali fakt-tekshiruv
+        # VISA rejimi: asosiy rubrika + yangilik bo'lmasa avtomatik foydali rubrikaga o'tish
+        primary_rubric = choose_visa_rubric(history, all_sources)
+        rubric_queue = [primary_rubric] + [k for k in get_ordered_edu_rubrics(history) if k != primary_rubric][:2]
+        print(f"Tanlangan viza rubrikasi: {primary_rubric} ({VISA_RUBRICS[primary_rubric]['title']})")
+
+        g_res = google_search_context("visa", primary_rubric)
+        if not all_sources and not g_res:
+            print("Bugun manbalardan yangi ma'lumot olinmadi — post qilinmaydi.")
+            return
+
+        published = False
+        for cur_rubric in rubric_queue:
+            if cur_rubric != primary_rubric:
+                print(f"Zaxira foydali rubrikaga o'tildi: {cur_rubric} ({VISA_RUBRICS[cur_rubric]['title']})")
+
+            warn = ""
+            res = None
+            for _ in range(2):
+                prompt = build_prompt("visa", cur_rubric, priv, pub, g_res, history, warn)
+                cand = generate_json(prompt)
+                if cand.get("should_publish") is False:
+                    reason = cand.get("skip_reason", "") or "sabab ko'rsatilmagan"
+                    print(f"AI qarori ({cur_rubric}): o'tkazib yuborildi — {reason}")
+                    res = None
+                    break
+                if contains_blocked(json.dumps(cand, ensure_ascii=False)):
+                    warn = "DIQQAT: Taqiqlangan mavzu (ish vakansiyasi/ishchi viza/Umra/Haj) uchradi, boshqa sof mavzu tanla!"
+                    continue
+                res = cand
+                break
+
+            if not res:
+                continue
+
             res = verify_and_fix_visa_post(res)
             if res.get("should_publish") is False:
-                print(f"Post bekor qilindi (fakt-tekshiruv): {res.get('skip_reason', '')}")
-                return
+                print(f"Post bekor qilindi (fakt-tekshiruv, {cur_rubric}): {res.get('skip_reason', '')}")
+                continue
 
             post_text = res.get("post_text", "")
             if contains_blocked(post_text):
-                print("Tuzatilgan matnda taqiqlangan mavzu uchradi — post qilinmaydi.")
-                return
+                print(f"Tuzatilgan matnda taqiqlangan mavzu uchradi ({cur_rubric}) — keyingisiga o'tildi.")
+                continue
             if has_outdated_uk_tls(post_text):
-                print("Eskirgan ma'lumot aniqlandi (UK/TLScontact) — post qilinmaydi.")
-                return
+                print(f"Eskirgan ma'lumot aniqlandi (UK/TLScontact, {cur_rubric}) — keyingisiga o'tildi.")
+                continue
 
             src = sources_map.get(str(res.get("source_id", "")).strip())
             allowed = collect_allowed_contacts([src] if src else [])
@@ -1209,7 +1250,7 @@ def main():
 
             use_src_img = bool(res.get("use_source_photo")) and src and src.get("photo_path") and os.path.exists(src["photo_path"])
             if use_src_img:
-                badge = res.get("badge") or VISA_RUBRICS[rubric]["badge"]
+                badge = res.get("badge") or VISA_RUBRICS[cur_rubric]["badge"]
                 src_label = f"Manba: @{src['channel_username']}" if src.get("channel_username") else f"Sana: {today_uz_str()}"
                 framed_p = os.path.join(PHOTO_DIR, "framed_visa.jpg")
                 brand_source_image(src["photo_path"], framed_p, badge, src_label)
@@ -1220,8 +1261,13 @@ def main():
                 send_photo_post(IMAGE_PATH, clean_body)
                 print("poster.py orqali yangi infografika poster yuborildi.")
 
-            save_history(history, res.get("topic_summary", "visa"), res.get("category", rubric), "visa")
-            print(f"Muvaffaqiyatli yuklandi (visa | {rubric}): {res.get('topic_summary')}")
+            save_history(history, res.get("topic_summary", "visa"), cur_rubric, "visa")
+            print(f"Muvaffaqiyatli yuklandi (visa | {cur_rubric}): {res.get('topic_summary')}")
+            published = True
+            break
+
+        if not published:
+            print("Mos viza posti tayyorlab bo'lmadi — kanalga yuborilmadi.")
     finally:
         cleanup_temp_photos()
 
