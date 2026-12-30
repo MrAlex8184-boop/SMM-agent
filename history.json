@@ -1,5 +1,11 @@
 [
   {
+    "topic": "Viza va safar uchun karta tanlash, 3D-Secure sozlash hamda bank ko'chirmasidagi 3 asosiy xatodan qochish qo'llanmasi",
+    "category": "bank_cards_finance",
+    "mode": "visa",
+    "date": "2026-12-30"
+  },
+  {
     "topic": "Viza uchun rasmiy ish haqi va daromad isboti bo'yicha amaliy chek-list",
     "category": "income_employment",
     "mode": "visa",
@@ -229,12 +235,6 @@
   },
   {
     "topic": "Singapur turistik vizasini (eVisa) rasmiylashtirish tartibi, talab etiladigan hujjatlar va to'lovlar",
-    "category": "legacy",
-    "mode": "unknown",
-    "date": ""
-  },
-  {
-    "topic": "Yetakchi sayohat agentliklarining ertalabki eng qaynoq turpaketlari sharhi",
     "category": "legacy",
     "mode": "unknown",
     "date": ""
