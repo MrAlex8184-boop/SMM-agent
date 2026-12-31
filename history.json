@@ -1,5 +1,11 @@
 [
   {
+    "topic": "Bo'sh pasportdan sayohat tarixini qurish bosqichlari va viza hujjatlari chek-listi",
+    "category": "travel_history_docs",
+    "mode": "visa",
+    "date": "2026-12-31"
+  },
+  {
     "topic": "2027-yil uchun O'zbekiston fuqarolari kesimida oson (vizasiz/e-viza) va murakkab Shengen yo'nalishlari solishtirma reytingi",
     "category": "easy_vs_hard",
     "mode": "visa",
@@ -229,12 +235,6 @@
   },
   {
     "topic": "Taniqli turoperatorlardan bugungi eng manfaatli qaynoq sayohat takliflari to'plami",
-    "category": "legacy",
-    "mode": "unknown",
-    "date": ""
-  },
-  {
-    "topic": "Yaponiya turistik vizasini rasmiylashtirish tartibi, kerakli hujjatlar ro'yxati va konsullik talablari",
     "category": "legacy",
     "mode": "unknown",
     "date": ""
