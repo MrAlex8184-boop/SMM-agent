@@ -1,5 +1,11 @@
 [
   {
+    "topic": "2027-yil uchun O'zbekiston fuqarolari kesimida oson (vizasiz/e-viza) va murakkab Shengen yo'nalishlari solishtirma reytingi",
+    "category": "easy_vs_hard",
+    "mode": "visa",
+    "date": "2026-12-31"
+  },
+  {
     "topic": "Yanvar va fevral oylari uchun Ozarbayjon, BAA, Maldiv orollari, Vyetnam hamda Malayziya–Singapur–Bali kombo yo'nalishlaridagi saralangan turlar",
     "category": "tours",
     "mode": "tours",
@@ -229,12 +235,6 @@
   },
   {
     "topic": "Yaponiya turistik vizasini rasmiylashtirish tartibi, kerakli hujjatlar ro'yxati va konsullik talablari",
-    "category": "legacy",
-    "mode": "unknown",
-    "date": ""
-  },
-  {
-    "topic": "Turli turoperatorlardan bugungi eng sara qaynoq sayohat paketlari to'plami",
     "category": "legacy",
     "mode": "unknown",
     "date": ""
