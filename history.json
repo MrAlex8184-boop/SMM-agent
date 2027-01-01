@@ -1,5 +1,11 @@
 [
   {
+    "topic": "AQSH B1/B2 vizasi suhbatida rad javobiga olib keluvchi 5 ta xato va DS-160 bo'yicha amaliy tavsiyalar",
+    "category": "country_guide_mistakes",
+    "mode": "visa",
+    "date": "2027-01-01"
+  },
+  {
     "topic": "Bo'sh pasportdan sayohat tarixini qurish bosqichlari va viza hujjatlari chek-listi",
     "category": "travel_history_docs",
     "mode": "visa",
@@ -229,12 +235,6 @@
   },
   {
     "topic": "BAA 30 kunlik turistik vizasini rasmiylashtirish tartibi va hujjatlar ro'yxati",
-    "category": "legacy",
-    "mode": "unknown",
-    "date": ""
-  },
-  {
-    "topic": "Taniqli turoperatorlardan bugungi eng manfaatli qaynoq sayohat takliflari to'plami",
     "category": "legacy",
     "mode": "unknown",
     "date": ""
