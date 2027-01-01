@@ -1,5 +1,11 @@
 [
   {
+    "topic": "Viza uchun konvertdagi maosh o'tmasligi, ish joyidan ma'lumotnoma bandlari va my.gov.uz hamda YATT/o'zini o'zi band qilganlar tasdig'i",
+    "category": "income_employment",
+    "mode": "visa",
+    "date": "2027-01-01"
+  },
+  {
     "topic": "AQSH B1/B2 vizasi suhbatida rad javobiga olib keluvchi 5 ta xato va DS-160 bo'yicha amaliy tavsiyalar",
     "category": "country_guide_mistakes",
     "mode": "visa",
@@ -229,12 +235,6 @@
   },
   {
     "topic": "Dunyo bo'ylab mashhur kurort va shaharlarga arzon ertalabki sayohat takliflari",
-    "category": "legacy",
-    "mode": "unknown",
-    "date": ""
-  },
-  {
-    "topic": "BAA 30 kunlik turistik vizasini rasmiylashtirish tartibi va hujjatlar ro'yxati",
     "category": "legacy",
     "mode": "unknown",
     "date": ""
