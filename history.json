@@ -1,5 +1,11 @@
 [
   {
+    "topic": "Safar va viza uchun xalqaro karta sozlash, 3D-Secure hamda 3–6 oylik barqaror bank ko‘chirmasi tayyorlash chek-listi",
+    "category": "bank_cards_finance",
+    "mode": "visa",
+    "date": "2027-01-02"
+  },
+  {
     "topic": "Viza uchun konvertdagi maosh o'tmasligi, ish joyidan ma'lumotnoma bandlari va my.gov.uz hamda YATT/o'zini o'zi band qilganlar tasdig'i",
     "category": "income_employment",
     "mode": "visa",
@@ -229,12 +235,6 @@
   },
   {
     "topic": "Xitoy biznes vizasi (M)",
-    "category": "legacy",
-    "mode": "unknown",
-    "date": ""
-  },
-  {
-    "topic": "Dunyo bo'ylab mashhur kurort va shaharlarga arzon ertalabki sayohat takliflari",
     "category": "legacy",
     "mode": "unknown",
     "date": ""
